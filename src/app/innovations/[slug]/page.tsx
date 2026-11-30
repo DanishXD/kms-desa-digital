@@ -8,7 +8,7 @@ import { getInnovation } from "@/server/store";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const item = await getInnovation(slug);
-  if (!item) return { title: "Inovasi tidak ditemukan" };
+  if (!item || item.status !== "PUBLISHED") return { title: "Inovasi tidak ditemukan" };
   return { title: item.title, description: item.shortDescription, openGraph: { title: item.title, description: item.shortDescription } };
 }
 

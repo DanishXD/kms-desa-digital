@@ -35,15 +35,16 @@ export function rateLimit(key: string, limit: number, windowMs: number, now = Da
   return { ok: true, retryAfter: 0 };
 }
 
-/** IP klien dari header proxy; jatuh ke "unknown" bila tidak tersedia. */
+/** IP klien. Utamakan x-real-ip yang diset proxy; x-forwarded-for jadi fallback. */
 export function clientIp(req: Request): string {
+  const real = req.headers.get("x-real-ip")?.trim();
+  if (real) return real;
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  const real = req.headers.get("x-real-ip")?.trim();
-  return real || "unknown";
+  return "unknown";
 }
 
 /** Hanya untuk test: kosongkan semua bucket. */

@@ -32,7 +32,7 @@ Produksi: https://kms-desa-digital.vercel.app · Repo: https://github.com/Danish
 ## Tech stack
 
 Next.js 16.4.6 (App Router) · TypeScript · Tailwind v4 · Prisma 6 (MongoDB) · Auth.js v5 ·
-Zod · bcryptjs · Recharts · Vitest. Unit test 67 lulus + smoke test produksi.
+Zod · bcryptjs · Recharts · Vitest. Unit test 71 lulus + smoke test produksi.
 
 Dataset demo seluruhnya fiktif dan diperbesar menjadi 37 pengguna, 18 inovator, 20 desa, 75 inovasi, dan 65 pengajuan. Korpus chatbot memakai 170 node. Data tambahan dibuat oleh `node scripts/generate-seed.mjs` dan diterapkan dengan `npx prisma db seed`.
 
@@ -55,7 +55,7 @@ Reset data: `npm run db:reset`.
 ## Test & quality
 
 ```bash
-npm test        # vitest (67 unit test)
+npm test        # vitest (71 unit test)
 npm run lint    # eslint src prisma
 npx tsc --noEmit
 npm run build

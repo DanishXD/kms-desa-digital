@@ -207,6 +207,7 @@ export function ChatFab() {
       });
       const j = await r.json();
       if (j?.role) setRole(j.role as ChatRole);
+      if (j && "userId" in j) setUserId(typeof j.userId === "string" ? j.userId : null);
       setMsgs((m) => [...m, {
         from: "bot",
         text: j.reply ?? j.answer ?? j.error ?? "…",

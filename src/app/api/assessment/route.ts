@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { calculateScore } from "@/lib/scoring";
 import { assessmentSubmitSchema } from "@/lib/validation";
 import { getVillage, listQuestions, saveAssessment } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
 export async function POST(req: Request) {
+  const limit = rateLimit(`assessment:${clientIp(req)}`, 10, 60 * 1000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan. Coba lagi sebentar." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
   try {
     const parsed = assessmentSubmitSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Jawaban belum lengkap." }, { status: 400 });

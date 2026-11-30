@@ -12,7 +12,7 @@ Auth via `auth()` server-side; role TIDAK dipercaya dari client.
 | PATCH | `/api/innovations` | pemilik/ADMIN | `{id, status?, ...fields}` — transisi divalidasi |
 | GET/POST/PATCH | `/api/claims` | login | GET dibatasi role: ADMIN semua; VILLAGE miliknya; INNOVATOR inovasinya. Desa ajukan; admin moderasi |
 | GET/POST | `/api/assessment` | publik | POST `{answers[]}` → `{totalScore, level, interpretation, recommendations, saved, assessmentId}`. Disimpan bila akun desa |
-| GET | `/api/chat` | publik (role dari sesi) | metadata sesi chatbot: `{role, label, claimScope, retrieval}` |
+| GET | `/api/chat` | publik (role dari sesi) | metadata sesi chatbot: `{role, label, claimScope, userId, retrieval}` |
 | POST | `/api/chat` | publik (role dari sesi) | `{message, history?}` → jawaban RAG + sumber + status. Rate limit 30/menit/IP |
 | GET/PATCH | `/api/notifications` | login | daftar (20 terbaru) + unread; PATCH tandai semua dibaca |
 | GET | `/api/health` | publik | `{ok, mode}`. Cron harian |
@@ -39,7 +39,7 @@ Response:
   "scopeNote": "…",
   "disclaimer": "…",
   "role": "PUBLIC | INNOVATOR | VILLAGE | ADMIN | KEMENTERIAN",
-  "retrieval": { "mode": "lexical-tfidf", "threshold": 0.6, "topK": 3, "scanned": 170, "byCollection": {} }
+  "retrieval": { "mode": "lexical-tfidf", "threshold": 0.6, "topK": 3, "scanned": 170, "byCollection": { "innovations": 52, "villages": 20, "innovators": 18, "claims": 65, "documents": 15 } }
 }
 ```
 `score` pada sumber hanya untuk audit internal — UI **tidak** menampilkannya sebagai confidence.
@@ -63,7 +63,6 @@ Ditinjau) berasal dari field `status` entity dan dirender oleh komponen `Badge` 
 ```
 
 `userId` dipakai UI hanya untuk membuang riwayat `sessionStorage` bila akun berganti di tab yang sama.
-```
 
 Pertanyaan agregasi ("berapa inovasi", "ranking kategori", "adopsi terbanyak", "jumlah desa/inovator")
 dijawab lewat `retrieval.mode = "deterministic-aggregate"` — dihitung di server dari data katalog,
@@ -79,7 +78,7 @@ tanpa LLM/SQL bebas.
 | `KEMENTERIAN` | tidak (hanya agregat) | seluruh pengajuan |
 | `PUBLIC` | tidak | tidak |
 
-Filter dilakukan di server sebelum jawaban dibentuk (`canAccess` di `src/lib/rag.ts`), bukan di client.
+Filter dilakukan di server sebelum jawaban dibentuk. Detail di-filter oleh `canAccess` di `src/lib/rag.ts`; agregat klaim sudah di-scope di `src/app/api/chat/route.ts`. Keduanya bukan di client.
 Jawaban yang memuat klaim menyertakan `scopeNote` yang menjelaskan cakupan role. Pertanyaan klaim
 spesifik ("status pengajuan Desa X") ditangani retrieval detail; intent agregat hanya aktif untuk
 pertanyaan hitungan/rekap ("jumlah/berapa/total pengajuan"). Bila pertanyaan hitungan menyebut

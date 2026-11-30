@@ -22,6 +22,8 @@ export const innovationSchema = z.object({
   impact: z.string().optional().default(""),
 });
 
+export const innovationPatchSchema = innovationSchema.partial();
+
 export const claimSchema = z.object({
   innovationId: z.string().min(1),
   message: z.string().min(10, "Ceritakan kebutuhan desa minimal 10 karakter").max(2000),
@@ -29,7 +31,10 @@ export const claimSchema = z.object({
 
 export const assessmentSubmitSchema = z.object({
   villageName: z.string().min(3).max(80).optional(),
-  answers: z.array(z.object({ questionId: z.string(), value: z.number().min(0).max(4) })).min(1),
+  answers: z.array(z.object({ questionId: z.string().min(1), value: z.number().min(0).max(4) }))
+    .min(1)
+    .max(20)
+    .refine((answers) => new Set(answers.map((a) => a.questionId)).size === answers.length, "Pertanyaan tidak boleh duplikat"),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

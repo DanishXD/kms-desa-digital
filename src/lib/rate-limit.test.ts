@@ -46,6 +46,11 @@ describe("clientIp", () => {
     expect(clientIp(req)).toBe("198.51.100.2");
   });
 
+  it("mengutamakan x-real-ip daripada x-forwarded-for", () => {
+    const req = new Request("https://kms.example.id", { headers: { "x-real-ip": "198.51.100.2", "x-forwarded-for": "203.0.113.7" } });
+    expect(clientIp(req)).toBe("198.51.100.2");
+  });
+
   it("memakai unknown tanpa header", () => {
     expect(clientIp(new Request("https://kms.example.id"))).toBe("unknown");
   });

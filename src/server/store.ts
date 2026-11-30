@@ -84,11 +84,21 @@ export async function prisma() {
     return g.__prisma;
   } catch { return null; }
 }
-function notify(userId: string | undefined, type: string, title: string, body?: string) {
+async function notify(userId: string | undefined, type: string, title: string, body?: string) {
   if (!userId) return;
+  const p = await prisma();
+  if (p) {
+    await p.notification.create({ data: { userId, type, title, body } }).catch(() => null);
+    return;
+  }
   mem.notifications.unshift({ id: uid("nt"), userId, type, title, body, read: false, createdAt: now() });
 }
-function audit(actorId: string | undefined, action: string, entity: string, entityId?: string) {
+async function audit(actorId: string | undefined, action: string, entity: string, entityId?: string) {
+  const p = await prisma();
+  if (p) {
+    await p.auditLog.create({ data: { actorId: actorId ?? null, action, entity, entityId } }).catch(() => null);
+    return;
+  }
   mem.audit.unshift({ id: uid("au"), actorId, action, entity, entityId, createdAt: now() });
 }
 
@@ -117,6 +127,7 @@ export async function registerUser(name: string, email: string, password: string
   const p = await prisma();
   if (p) {
     const u = await p.user.create({ data: { email, name, role: role as "INNOVATOR" | "VILLAGE", passwordHash: hash } });
+    await audit(u.id, "REGISTER", "User", u.id);
     if (role === "INNOVATOR") {
       const inv = await p.innovator.create({ data: { userId: u.id, name } });
       return { id: u.id, email, name, role, innovatorId: inv.id };
@@ -126,7 +137,7 @@ export async function registerUser(name: string, email: string, password: string
   }
   const id = uid("u");
   mem.users.push({ id, email, name, role, passwordHash: hash });
-  audit(id, "REGISTER", "User", id);
+  await audit(id, "REGISTER", "User", id);
   if (role === "INNOVATOR") {
     const nid = uid("n");
     mem.innovators.push({ id: nid, userId: id, name, organization: "", bio: "", location: "", website: undefined, photo: undefined });
@@ -159,7 +170,7 @@ export async function listInnovations(query: InnovationQuery = {}) {
     const page = Math.max(1, query.page ?? 1);
     const perPage = Math.min(MAX_PER_PAGE, Math.max(1, query.perPage ?? DEFAULT_PER_PAGE));
     const [total, rows] = await Promise.all([
-      p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, _count: { select: { claims: true } } } }),
+      p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } }),
     ]);
     return { items: rows.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, description: i.description, categoryId: i.categoryId, categoryName: i.category.name, categorySlug: i.category.slug, problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "", technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "", status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator.name, innovatorOrg: i.innovator.organization ?? "", createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count.claims })), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
   }
@@ -181,7 +192,7 @@ export async function listInnovations(query: InnovationQuery = {}) {
 export async function getInnovation(slugOrId: string): Promise<InnovationFull | null> {
   const p = await prisma();
   if (p) {
-    const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, _count: { select: { claims: true } } } });
+    const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } });
     if (!i) return null;
     return { id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, description: i.description, categoryId: i.categoryId, categoryName: i.category.name, categorySlug: i.category.slug, problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "", technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "", status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator.name, innovatorOrg: i.innovator.organization ?? "", createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count.claims };
   }
@@ -194,12 +205,14 @@ export async function createInnovation(user: SessionUser, input: { title: string
   const slugBase = slugify(input.title);
   if (p) {
     const created = await p.innovation.create({ data: { ...input, slug: `${slugBase}-${Date.now().toString(36)}`, status: "DRAFT", innovatorId: user.innovatorId } });
+    await audit(user.id, "CREATE", "Innovation", created.slug);
+    await notify(user.id, "innovation_submitted", "Draf inovasi dibuat", input.title);
     return created.slug;
   }
   const slug = `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
   mem.innovations.unshift({ id: uid("i"), slug, status: "DRAFT", innovatorId: user.innovatorId, image: undefined, createdAt: now(), updatedAt: now(), publishedAt: undefined, ...input } as Mem["innovations"][number]);
-  audit(user.id, "CREATE", "Innovation", slug);
-  notify(user.id, "innovation_submitted", "Draf inovasi dibuat", input.title);
+  await audit(user.id, "CREATE", "Innovation", slug);
+  await notify(user.id, "innovation_submitted", "Draf inovasi dibuat", input.title);
   return slug;
 }
 export async function updateInnovation(user: SessionUser, id: string, input: Partial<Parameters<typeof createInnovation>[1]>, newStatus?: string) {
@@ -214,7 +227,8 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
     const data: Record<string, unknown> = { ...input };
     if (newStatus) { data.status = newStatus; if (newStatus === "PUBLISHED") data.publishedAt = new Date(); }
     await p.innovation.update({ where: { id }, data });
-    await p.auditLog.create({ data: { actorId: user.id, action: newStatus ? `STATUS_${newStatus}` : "UPDATE", entity: "Innovation", entityId: id } }).catch(() => null);
+    if (newStatus) await notify(cur.innovator.userId, "innovation_status", `Status inovasi: ${newStatus}`, cur.title);
+    await audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
     return;
   }
   const i = mem.innovations.find((x) => x.id === id);
@@ -230,7 +244,7 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
     notify(ownerUser?.id, "innovation_status", `Status inovasi: ${newStatus}`, i.title);
   }
   Object.assign(i, input, { updatedAt: now() });
-  audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
+  await audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
 }
 
 // ---------- villages / innovators ----------
@@ -258,7 +272,7 @@ export async function getVillage(id: string) {
 export async function listInnovators() {
   const p = await prisma();
   if (p) {
-    const rows = await p.innovator.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { innovations: true } } } });
+    const rows = await p.innovator.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { innovations: { where: { status: "PUBLISHED" } } } } } });
     return rows.map((r) => ({ ...r, innovationCount: r._count.innovations }));
   }
   return clone(mem.innovators.map((n) => ({ ...n, innovationCount: mem.innovations.filter((i) => i.innovatorId === n.id && i.status === "PUBLISHED").length })));
@@ -337,6 +351,15 @@ export async function createClaim(user: SessionUser, innovationId: string, messa
     const dup = await p.claim.findFirst({ where: { innovationId, villageId: user.villageId, status: { in: ["PENDING", "REVIEWING"] } } });
     if (dup) throw new Error("Pengajuan untuk inovasi ini masih aktif.");
     const c = await p.claim.create({ data: { innovationId, villageId: user.villageId, message } });
+    const [village, innovation, admins] = await Promise.all([
+      p.village.findUnique({ where: { id: user.villageId } }),
+      p.innovation.findUnique({ where: { id: innovationId } }),
+      p.user.findMany({ where: { role: "ADMIN" }, select: { id: true } }),
+    ]);
+    await audit(user.id, "CREATE", "Claim", c.id);
+    for (const a of admins) {
+      await notify(a.id, "claim_submitted", "Pengajuan adopsi baru", `${village?.name ?? "Desa"} → ${innovation?.title ?? "Inovasi"}`);
+    }
     return c.id;
   }
   const dup = mem.claims.find((c) => c.innovationId === innovationId && c.villageId === user.villageId && ["PENDING", "REVIEWING"].includes(c.status));
@@ -345,9 +368,11 @@ export async function createClaim(user: SessionUser, innovationId: string, messa
   const innovation = mem.innovations.find((i) => i.id === innovationId)!;
   const id = uid("cl");
   mem.claims.unshift({ id, innovationId, innovationTitle: innovation.title, villageId: village.id, villageName: village.name, status: "PENDING", message, submittedAt: now() });
-  audit(user.id, "CREATE", "Claim", id);
+  await audit(user.id, "CREATE", "Claim", id);
   const admins = mem.users.filter((u) => u.role === "ADMIN");
-  admins.forEach((a) => notify(a.id, "claim_submitted", "Pengajuan adopsi baru", `${village.name} → ${innovation.title}`));
+  for (const a of admins) {
+    await notify(a.id, "claim_submitted", "Pengajuan adopsi baru", `${village.name} → ${innovation.title}`);
+  }
   return id;
 }
 export async function listClaims(filter: { villageId?: string; status?: string; innovatorId?: string } = {}) {
@@ -386,16 +411,18 @@ export async function moderateClaim(user: SessionUser, id: string, action: "REVI
     if (!cur) throw new Error("Claim tidak ditemukan.");
     if (!canTransitionClaim(cur.status, action)) throw new Error(`Transisi ${cur.status} → ${action} tidak diizinkan.`);
     await p.claim.update({ where: { id }, data: { status: action, notes, reviewedById: user.id, reviewedAt: new Date() } });
+    await audit(user.id, `CLAIM_${action}`, "Claim", id);
+    await notify(cur.village.userId ?? undefined, "claim_status", `Pengajuan ${action}`, cur.innovation.title);
     return;
   }
   const c = mem.claims.find((x) => x.id === id);
   if (!c) throw new Error("Claim tidak ditemukan.");
   if (!canTransitionClaim(c.status, action)) throw new Error(`Transisi ${c.status} → ${action} tidak diizinkan.`);
   c.status = action; c.notes = notes; c.reviewedAt = now();
-  audit(user.id, `CLAIM_${action}`, "Claim", id);
+  await audit(user.id, `CLAIM_${action}`, "Claim", id);
   const village = mem.villages.find((v) => v.id === c.villageId);
   const reqUser = mem.users.find((u) => u.id === village?.userId);
-  notify(reqUser?.id, "claim_status", `Pengajuan ${action}`, c.innovationTitle);
+  await notify(reqUser?.id, "claim_status", `Pengajuan ${action}`, c.innovationTitle);
 }
 export async function cancelClaim(user: SessionUser, id: string) {
   const p = await prisma();
@@ -403,15 +430,19 @@ export async function cancelClaim(user: SessionUser, id: string) {
     const cur = await p.claim.findUnique({ where: { id }, include: { village: true } });
     if (!cur) throw new Error("Claim tidak ditemukan.");
     if (user.role !== "ADMIN" && cur.village.userId !== user.id) throw new Error("Tidak berhak membatalkan.");
-    await p.claim.update({ where: { id }, data: { status: "CANCELLED" } });
+    if (!canTransitionClaim(cur.status, "CANCELLED")) throw new Error(`Transisi ${cur.status} → CANCELLED tidak diizinkan.`);
+    await p.claim.update({ where: { id }, data: { status: "CANCELLED", reviewedAt: new Date() } });
+    await audit(user.id, "CLAIM_CANCELLED", "Claim", id);
     return;
   }
   const c = mem.claims.find((x) => x.id === id);
   if (!c) throw new Error("Claim tidak ditemukan.");
   const village = mem.villages.find((v) => v.id === c.villageId);
   if (user.role !== "ADMIN" && village?.userId !== user.id) throw new Error("Tidak berhak membatalkan.");
+  if (!canTransitionClaim(c.status, "CANCELLED")) throw new Error(`Transisi ${c.status} → CANCELLED tidak diizinkan.`);
   c.status = "CANCELLED";
-  audit(user.id, "CLAIM_CANCELLED", "Claim", id);
+  c.reviewedAt = now();
+  await audit(user.id, "CLAIM_CANCELLED", "Claim", id);
 }
 
 // ---------- dashboard / analytics / notifications ----------
@@ -470,5 +501,10 @@ export async function markNotificationsRead(userId: string) {
   mem.notifications.forEach((n) => { if (n.userId === userId) n.read = true; });
 }
 export async function recentActivity(limit = 8) {
+  const p = await prisma();
+  if (p) {
+    const rows = await p.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: limit }).catch(() => []);
+    return rows.map((r) => ({ id: r.id, actorId: r.actorId ?? undefined, action: r.action, entity: r.entity, entityId: r.entityId ?? undefined, createdAt: r.createdAt.toISOString() }));
+  }
   return clone(mem.audit.slice(0, limit));
 }

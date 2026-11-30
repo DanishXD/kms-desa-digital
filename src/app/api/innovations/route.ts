@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { canListAllInnovations } from "@/lib/access";
-import { innovationSchema } from "@/lib/validation";
+import { innovationPatchSchema, innovationSchema } from "@/lib/validation";
 import { createInnovation, getInnovation, listInnovations, updateInnovation } from "@/server/store";
 import type { SessionUser } from "@/server/store";
+
+const positiveInt = (value: string | null, fallback: number) => {
+  if (value === null) return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
 
 export async function GET(req: Request) {
   // Draf dan filter status hanya untuk ADMIN; pengunjung selalu melihat katalog tayang.
@@ -17,8 +23,8 @@ export async function GET(req: Request) {
     category: searchParams.get("category") ?? undefined,
     status: isAdmin ? searchParams.get("status") ?? undefined : undefined,
     sort: searchParams.get("sort") ?? undefined,
-    page: Number(searchParams.get("page") ?? 1),
-    perPage: Number(searchParams.get("perPage") ?? 9),
+    page: positiveInt(searchParams.get("page"), 1),
+    perPage: positiveInt(searchParams.get("perPage"), 9),
     publishedOnly: !all,
   });
   return NextResponse.json(data);
@@ -41,10 +47,13 @@ export async function PATCH(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
-    const { id, status, ...fields } = await req.json() as { id: string; status?: string } & Record<string, string>;
-    const item = await getInnovation(id);
+    const body = await req.json() as { id?: string; status?: string };
+    if (typeof body.id !== "string" || !body.id) return NextResponse.json({ error: "id wajib diisi." }, { status: 400 });
+    const parsed = innovationPatchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+    const item = await getInnovation(body.id);
     if (!item) return NextResponse.json({ error: "Tidak ditemukan." }, { status: 404 });
-    await updateInnovation(session.user as unknown as SessionUser, item.id, fields, status);
+    await updateInnovation(session.user as unknown as SessionUser, item.id, parsed.data, body.status);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
