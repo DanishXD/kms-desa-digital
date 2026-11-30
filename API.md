@@ -12,6 +12,7 @@ Auth via `auth()` server-side; role TIDAK dipercaya dari client.
 | PATCH | `/api/innovations` | pemilik/ADMIN | `{id, status?, ...fields}` — transisi divalidasi |
 | GET/POST/PATCH | `/api/claims` | login | GET dibatasi role: ADMIN semua; VILLAGE miliknya; INNOVATOR inovasinya. Desa ajukan; admin moderasi |
 | GET/POST | `/api/assessment` | publik | POST `{answers[]}` → `{totalScore, level, interpretation, recommendations, saved, assessmentId}`. Disimpan bila akun desa |
+| GET | `/api/session` | publik | `{authenticated, name, role}` untuk sinkronisasi navbar setelah login/logout; `no-store` |
 | GET | `/api/chat` | publik (role dari sesi) | metadata sesi chatbot: `{role, label, claimScope, userId, retrieval}` |
 | POST | `/api/chat` | publik (role dari sesi) | `{message, history?}` → jawaban RAG + sumber + status. Rate limit 30/menit/IP |
 | GET/PATCH | `/api/notifications` | login | daftar (20 terbaru) + unread; PATCH tandai semua dibaca |

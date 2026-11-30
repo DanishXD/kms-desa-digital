@@ -17,7 +17,9 @@ src/
 │   │   └── health/         # GET + cron
 │   ├── error.tsx loading.tsx
 │   ├── sitemap.ts robots.ts
-├── components/             # layout (Navbar + NotificationBell), ui, cards,
+├── components/navbar.ts    # klien, sinkron sesi lewat /api/session
+├── components/layout.tsx   # footer (navbar dipindah ke navbar.tsx)
+├── components/             # ui, cards,
 │                           # search-filter, claim-box, innovation-form,
 │                           # assessment-wizard, charts, moderate, actions,
 │                           # chat-fab (sumber/status/abstain/disclaimer)

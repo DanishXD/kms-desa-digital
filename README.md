@@ -20,7 +20,8 @@ Produksi: https://kms-desa-digital.vercel.app · Repo: https://github.com/Danish
   allowlist, tanpa LLM/SQL bebas). Detail klaim: ADMIN semua, DESA pemilik, INOVATOR pemilik inovasi;
   KEMENTERIAN hanya agregat; publik tidak mendapat akses
 - **Auth:** email+password (bcrypt) + Google OAuth opsional (Auth.js v5), role
-  `INNOVATOR/VILLAGE/ADMIN/KEMENTERIAN`
+  `INNOVATOR/VILLAGE/ADMIN/KEMENTERIAN`. Navbar memakai `/api/session` dan mengambil ulang status
+  setelah navigasi atau fokus jendela, sehingga tampilan masuk/keluar selalu cocok dengan sesi server
 - **Inovator:** dashboard, CRUD inovasi, submission tracker
 - **Desa:** dashboard, ajukan adopsi, tracker + batalkan, riwayat assessment tersimpan
 - **Kementerian:** dashboard baca-saja (agregat + inovasi terbaru)
