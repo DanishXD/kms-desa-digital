@@ -27,7 +27,7 @@ function FilterInner({ categories }: { categories: { slug: string; name: string 
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-white p-4 ring-1 ring-brand-100 md:flex-row">
+    <div className="flex flex-col gap-3 border-t border-brand-300 bg-white/70 p-4 md:flex-row">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari inovasi, inovator, masalah desa…" className={inputCls} aria-label="Cari inovasi" />
       <select defaultValue={params.get("category") ?? ""} onChange={(e) => set("category", e.target.value)} className={inputCls + " md:max-w-64"} aria-label="Filter kategori">
         <option value="">Semua kategori</option>

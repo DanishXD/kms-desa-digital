@@ -1,7 +1,7 @@
 "use client";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-const COLORS = ["#347357", "#EAB308", "#568a73", "#234d3b", "#84bfa6", "#ca9a06", "#94a3b8"];
+const COLORS = ["#0d1410", "#d96a3a", "#555a4e", "#ada48e", "#7d7663", "#232c25"];
 
 export function Charts({ byCategory, byStatus, claims }: {
   byCategory: { name: string; count: number }[];
@@ -9,32 +9,36 @@ export function Charts({ byCategory, byStatus, claims }: {
   claims: { name: string; count: number }[];
 }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="rounded-2xl bg-white p-4 ring-1 ring-brand-100">
-        <p className="mb-2 text-sm font-bold">Inovasi per Kategori</p>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <div className="border-t border-brand-300 bg-white p-5">
+        <p className="font-display text-lg tracking-tight text-brand-900">Inovasi per kategori</p>
         <ResponsiveContainer width="100%" height={260}>
           <BarChart data={byCategory} layout="vertical" margin={{ left: 8, right: 16 }}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis type="number" allowDecimals={false} />
-            <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#e9e4d8" />
+            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#7d7663" }} />
+            <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 10, fill: "#555a4e" }} />
             <Tooltip />
-            <Bar dataKey="count" fill="#347357" />
+            <Bar dataKey="count" fill="#172019" isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="rounded-2xl bg-white p-4 ring-1 ring-brand-100">
-        <p className="mb-2 text-sm font-bold">Status Inovasi vs Klaim Adopsi</p>
+      <div className="border-t border-brand-300 bg-white p-5">
+        <p className="font-display text-lg tracking-tight text-brand-900">Status inovasi dan adopsi</p>
         <ResponsiveContainer width="100%" height={260}>
           <PieChart>
-            <Pie data={byStatus} dataKey="count" nameKey="name" outerRadius={80} label>
+            <Pie data={byStatus} dataKey="count" nameKey="name" outerRadius={80} label={{ fontSize: 10, fill: "#555a4e" }} isAnimationActive={false}>
               {byStatus.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
             </Pie>
             <Tooltip />
-            <Legend />
+            <Legend wrapperStyle={{ fontSize: 11 }} />
           </PieChart>
         </ResponsiveContainer>
         <ul className="mt-2 space-y-1 text-sm">
-          {claims.map((c) => <li key={c.name} className="flex justify-between border-b border-gray-100 py-1"><span>Klaim {c.name}</span><b>{c.count}</b></li>)}
+          {claims.map((c) => (
+            <li key={c.name} className="flex justify-between border-b border-brand-100 py-1 text-brand-600">
+              <span>Klaim {c.name}</span><b className="num text-brand-900">{c.count}</b>
+            </li>
+          ))}
         </ul>
       </div>
     </div>

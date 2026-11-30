@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { InnovationCard, InnovatorCard, VillageCard } from "@/components/cards";
-import { CategoryIcon, IconChart, IconCheck, IconSearch, IconSprout } from "@/components/icons";
+import { IconChart, IconCheck, IconSearch, IconSprout } from "@/components/icons";
 import { SearchFilter } from "@/components/search-filter";
 import { SectionTitle } from "@/components/ui";
 import { listCategories, listInnovations, listInnovators, listVillages } from "@/server/store";
 
 const STEPS = [
-  { icon: IconSearch, title: "Jelajahi", desc: "Cari inovasi terverifikasi sesuai kebutuhan desamu." },
-  { icon: IconCheck, title: "Adopsi", desc: "Ajukan adopsi, admin meninjau dalam hitungan hari." },
-  { icon: IconChart, title: "Ukur", desc: "Nilai kesiapan digital dan pantau dampaknya." },
+  { icon: IconSearch, title: "Jelajahi", desc: "Cari inovasi yang sudah diuji di desa lain." },
+  { icon: IconCheck, title: "Ajukan", desc: "Kirim permintaan adopsi dan pantau statusnya." },
+  { icon: IconChart, title: "Ukur", desc: "Nilai kesiapan digital dan lihat prioritasnya." },
 ];
 
 export default async function Home() {
@@ -25,93 +25,114 @@ export default async function Home() {
     [String(categories.length), "Kategori fokus"],
   ];
   return (
-    <div className="space-y-12">
-      <section className="hero relative overflow-hidden rounded-3xl bg-brand-800 px-6 py-12 text-white md:px-12 md:py-16">
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-500/40 blur-3xl" />
-          <div className="absolute -bottom-32 -left-16 h-80 w-80 rounded-full bg-accent-400/20 blur-3xl" />
-          <svg className="absolute right-6 top-6 hidden h-56 w-56 text-white/10 md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1}>
-            <circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="3" />
-          </svg>
-        </div>
-        <div className="relative">
-          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-widest text-brand-100 ring-1 ring-white/20">
-            <IconSprout className="h-4 w-4" /> Knowledge Management System
-          </p>
-          <h1 className="mt-4 max-w-2xl text-3xl font-extrabold leading-[1.15] tracking-tight md:text-5xl">Solusi Inovasi untuk <span className="text-accent-400">Desa Digital</span> Indonesia</h1>
-          <p className="mt-3 max-w-xl text-brand-50">Jelajahi inovasi terverifikasi, adopsi untuk desamu, dan ukur kesiapan digital — semua dalam satu platform.</p>
-          <form action="/innovations" method="get" className="mt-6 flex max-w-xl gap-2 rounded-2xl bg-white p-2 shadow-lg">
-            <IconSearch className="ml-2 h-5 w-5 self-center text-gray-400" />
-            <input name="q" placeholder="Cari inovasi: irigasi, surat desa, kas…" className="w-full bg-transparent py-2 text-sm text-gray-900 outline-none placeholder:text-gray-400" aria-label="Cari inovasi" />
-            <button className="shrink-0 rounded-xl bg-accent-400 px-5 py-2.5 text-sm font-bold text-brand-900 hover:bg-accent-500">Cari</button>
-          </form>
-          <div className="mt-4 flex flex-wrap gap-2 text-xs">
-            {categories.slice(0, 5).map((c) => (
-              <Link key={c.slug} href={`/innovations?category=${c.slug}`} className="rounded-full bg-white/10 px-3 py-1.5 font-medium ring-1 ring-white/15 hover:bg-white/20">{c.name}</Link>
-            ))}
+    <div className="space-y-16 md:space-y-24">
+      <section className="hero grain relative overflow-hidden border-b border-brand-800 bg-brand-900 text-brand-50">
+        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-14 md:grid-cols-12 md:px-8 md:py-20">
+          <div className="md:col-span-7">
+            <p className="eyebrow flex items-center gap-2 text-brand-300">
+              <IconSprout className="h-4 w-4" /> Sistem manajemen pengetahuan desa
+            </p>
+            <h1 className="mt-5 max-w-3xl font-display text-4xl leading-[0.98] tracking-[-0.03em] md:text-6xl">
+              Inovasi desa, <em className="text-accent-400">dalam jangkauan.</em>
+            </h1>
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-brand-100">
+              Temukan gagasan yang sudah diuji, ajukan adopsi untuk desamu, dan ukur kesiapan digital di satu tempat.
+            </p>
+            <form action="/innovations" method="get" className="mt-8 flex max-w-xl items-center gap-3 border-b border-brand-500 pb-2 transition focus-within:border-accent-400">
+              <IconSearch className="h-5 w-5 shrink-0 text-brand-300" />
+              <input name="q" placeholder="Cari irigasi, surat desa, kas…" className="w-full bg-transparent py-2 text-sm text-white outline-none placeholder:text-brand-400" aria-label="Cari inovasi" />
+              <button className="shrink-0 rounded-md bg-accent-400 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-accent-500 active:translate-y-px">Cari</button>
+            </form>
+            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs text-brand-200">
+              {categories.slice(0, 5).map((c) => (
+                <Link key={c.slug} href={`/innovations?category=${c.slug}`} className="border-b border-brand-600 pb-0.5 transition hover:border-accent-400 hover:text-accent-400">
+                  {c.name}
+                </Link>
+              ))}
+            </div>
           </div>
-          <dl className="mt-8 grid max-w-xl grid-cols-2 gap-4 border-t border-white/15 pt-6 sm:grid-cols-4">
-            {stats.map(([v, l]) => (
-              <div key={l}>
-                <dt className="order-2 mt-1 text-xs text-brand-100">{l}</dt>
-                <dd className="order-1 text-2xl font-extrabold">{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <aside className="border-t border-brand-700 pt-6 md:col-span-5 md:border-l md:border-t-0 md:pl-10 md:pt-0">
+            <p className="eyebrow text-brand-300">Ringkasan katalog</p>
+            <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8">
+              {stats.map(([v, l]) => (
+                <div key={l}>
+                  <dd className="num font-display text-4xl leading-none text-white">{v}</dd>
+                  <dt className="mt-2 text-xs text-brand-300">{l}</dt>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-10 font-display text-xl leading-snug text-brand-100">
+              Data demo seluruhnya fiktif. Setiap jawaban chatbot menyertakan sumber yang bisa diperiksa.
+            </p>
+          </aside>
         </div>
       </section>
 
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="mx-auto grid max-w-6xl gap-8 px-6 md:grid-cols-3 md:px-8">
         {STEPS.map((s, i) => (
-          <div key={s.title} className="flex items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-brand-100">
-            <p className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white"><s.icon className="h-5 w-5" /></p>
-            <div>
-              <p className="text-xs font-bold text-brand-500">LANGKAH {i + 1}</p>
-              <p className="font-bold">{s.title}</p>
-              <p className="text-sm text-gray-500">{s.desc}</p>
+          <div key={s.title} className={`border-t-2 border-brand-800 pt-5 ${i === 1 ? "md:mt-8" : ""} ${i === 2 ? "md:mt-16" : ""}`}>
+            <div className="flex items-center justify-between">
+              <p className="num font-display text-4xl text-accent-500">0{i + 1}</p>
+              <s.icon className="h-5 w-5 text-brand-500" />
             </div>
+            <h2 className="mt-4 font-display text-2xl tracking-tight text-brand-900">{s.title}</h2>
+            <p className="mt-2 max-w-[34ch] text-sm leading-relaxed text-brand-500">{s.desc}</p>
           </div>
         ))}
       </section>
 
-      <section>
-        <SectionTitle title="Inovasi Unggulan" desc="Terbaru dan sudah terverifikasi admin" href="/innovations" />
+      <section className="mx-auto max-w-6xl px-6 md:px-8">
+        <SectionTitle title="Inovasi unggulan" desc="Terbaru dan sudah ditinjau admin" href="/innovations" />
         <SearchFilter categories={categories} />
-        <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {featured.items.map((i) => <InnovationCard key={i.id} item={i} />)}
+        <div className="mt-6 grid gap-5 md:grid-cols-12">
+          {featured.items.map((i, idx) => {
+            const spans = ["md:col-span-5", "md:col-span-4", "md:col-span-3", "md:col-span-3", "md:col-span-4", "md:col-span-5"];
+            return (
+              <div key={i.id} className={`h-full ${spans[idx % spans.length]}`}>
+                <InnovationCard item={i} />
+              </div>
+            );
+          })}
         </div>
       </section>
 
-      <section>
-        <SectionTitle title="Kategori Inovasi" desc="10 bidang fokus desa digital" />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          {categories.map((c) => (
-            <Link key={c.slug} href={`/innovations?category=${c.slug}`} className="group flex flex-col items-center gap-2 rounded-2xl bg-white p-4 text-center text-sm font-semibold ring-1 ring-brand-100 hover:bg-brand-50 hover:ring-brand-200">
-              <CategoryIcon slug={c.slug} className="h-6 w-6 text-brand-500 group-hover:text-brand-700" />
-              {c.name}
+      <section className="mx-auto max-w-6xl px-6 md:px-8">
+        <SectionTitle title="Kategori inovasi" desc="Sepuluh bidang fokus desa digital" />
+        <div className="grid gap-x-8 md:grid-cols-2">
+          {categories.map((c, idx) => (
+            <Link key={c.slug} href={`/innovations?category=${c.slug}`} className="group flex items-baseline justify-between gap-4 border-b border-brand-200 py-3 transition hover:border-accent-500">
+              <span className="text-sm font-semibold text-brand-800 group-hover:text-accent-500">{c.name}</span>
+              <span className="num text-xs text-brand-400">0{idx + 1}</span>
             </Link>
           ))}
         </div>
       </section>
 
-      <section>
-        <SectionTitle title="Desa Digital" desc="Profil dan daya adopsi desa" href="/villages" />
-        <div className="grid gap-4 md:grid-cols-3">
+      <section className="mx-auto max-w-6xl px-6 md:px-8">
+        <SectionTitle title="Desa digital" desc="Profil dan daya adopsi desa" href="/villages" />
+        <div className="grid gap-5 md:grid-cols-3">
           {villages.slice(0, 3).map((v) => <VillageCard key={v.id} v={v} />)}
         </div>
       </section>
 
-      <section>
-        <SectionTitle title="Inovator" desc="Para pengembang di balik inovasi" href="/innovators" />
-        <div className="grid gap-4 md:grid-cols-3">
+      <section className="mx-auto max-w-6xl px-6 md:px-8">
+        <SectionTitle title="Inovator" desc="Pengembang di balik inovasi" href="/innovators" />
+        <div className="grid gap-5 md:grid-cols-3">
           {innovators.slice(0, 3).map((n) => <InnovatorCard key={n.id} n={n} />)}
         </div>
       </section>
 
-      <section className="rounded-3xl bg-brand-900 px-6 py-10 text-center text-white">
-        <h2 className="text-2xl font-extrabold">Seberapa siap desamu go-digital?</h2>
-        <p className="mx-auto mt-2 max-w-lg text-sm text-brand-100">Ikuti assessment 7 pertanyaan — dapatkan skor, level, dan rekomendasi prioritas dalam 3 menit.</p>
-        <Link href="/assessment" className="mt-5 inline-block rounded-xl bg-accent-400 px-6 py-3 text-sm font-bold text-brand-900 hover:bg-accent-500">Mulai Assessment Gratis</Link>
+      <section className="bg-brand-900 px-6 py-14 text-brand-50 md:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-8 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="eyebrow text-accent-400">Assessment kesiapan digital</p>
+            <h2 className="mt-4 max-w-2xl font-display text-3xl leading-tight tracking-tight md:text-4xl">Seberapa siap desamu menjalankan layanan digital?</h2>
+            <p className="mt-3 max-w-xl text-sm text-brand-200">Tujuh pertanyaan, sekitar tiga menit. Hasilnya berupa skor, level, dan rekomendasi prioritas.</p>
+          </div>
+          <Link href="/assessment" className="shrink-0 rounded-md bg-accent-400 px-6 py-3 text-sm font-semibold text-brand-900 transition hover:bg-accent-500 active:translate-y-px">
+            Mulai assessment
+          </Link>
+        </div>
       </section>
     </div>
   );

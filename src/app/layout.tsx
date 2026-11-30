@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Instrument_Serif, Outfit } from "next/font/google";
 import "./globals.css";
 import { auth } from "@/auth";
 import { isDbMode } from "@/server/store";
@@ -7,6 +8,9 @@ import { Navbar } from "@/components/navbar";
 import type { SessionState } from "@/components/navbar";
 import { ChatFab } from "@/components/chat-fab";
 import { siteUrl } from "@/lib/site";
+
+const sans = Outfit({ subsets: ["latin"], variable: "--font-outfit", display: "swap" });
+const display = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-instrument", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -25,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     role: (typeof user.role === "string" ? user.role : null) as SessionState["role"],
   };
   return (
-    <html lang="id" className="h-full">
+    <html lang="id" className={`${sans.variable} ${display.variable} h-full`}>
       <body className="flex min-h-full flex-col">
         <a href="#konten" className="sr-only focus:not-sr-only focus:absolute focus:bg-white focus:p-2">Lewati ke konten</a>
         <Navbar initial={initial} dbMode={isDbMode()} />

@@ -4,7 +4,7 @@ import { SearchFilter } from "@/components/search-filter";
 import { EmptyState } from "@/components/ui";
 import { listCategories, listInnovations } from "@/server/store";
 
-export const metadata = { title: "Katalog Inovasi" };
+export const metadata = { title: "Katalog inovasi" };
 
 export default async function InnovationsPage({ searchParams }: { searchParams: Promise<{ q?: string; category?: string; sort?: string; page?: string }> }) {
   const sp = await searchParams;
@@ -23,8 +23,8 @@ export default async function InnovationsPage({ searchParams }: { searchParams: 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold text-brand-900">Katalog Inovasi</h1>
-        <p className="text-sm text-gray-500">{total} inovasi tayang · terverifikasi admin</p>
+        <h1 className="font-display text-3xl tracking-tight text-brand-900">Katalog inovasi</h1>
+        <p className="text-sm text-brand-500">{total} inovasi tayang, terverifikasi admin</p>
       </div>
       <SearchFilter categories={categories} />
       {items.length === 0 ? (

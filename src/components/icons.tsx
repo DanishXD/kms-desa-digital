@@ -68,18 +68,19 @@ export const IconChart = ({ className }: { className?: string }) => (
   <Svg className={className}><path d="M4 20V4" /><path d="M4 20h16" /><path d="M8.5 16v-5M13 16V7.5M17.5 16v-3" /></Svg>
 );
 
-// Pemetaan kategori → ikon + aksen warna (Tailwind classes statis agar terdeteksi JIT).
-export const CATEGORY_STYLE: Record<string, { icon: (p: { className?: string }) => React.ReactNode; chip: string; band: string; glyph: string }> = {
-  "smart-farming": { icon: IconSprout, chip: "bg-emerald-50 text-emerald-700", band: "from-emerald-500 to-green-600", glyph: "text-emerald-200" },
-  "agri-food-ecommerce": { icon: IconCart, chip: "bg-amber-50 text-amber-700", band: "from-amber-500 to-orange-500", glyph: "text-amber-200" },
-  "e-government": { icon: IconGov, chip: "bg-blue-50 text-blue-700", band: "from-blue-600 to-sky-500", glyph: "text-blue-200" },
-  "e-tourism": { icon: IconPin, chip: "bg-rose-50 text-rose-700", band: "from-rose-500 to-pink-500", glyph: "text-rose-200" },
-  "financial-services": { icon: IconBank, chip: "bg-yellow-50 text-yellow-800", band: "from-yellow-500 to-amber-600", glyph: "text-yellow-200" },
-  "information-system": { icon: IconDb, chip: "bg-indigo-50 text-indigo-700", band: "from-indigo-500 to-violet-500", glyph: "text-indigo-200" },
-  "local-infrastructure": { icon: IconBolt, chip: "bg-orange-50 text-orange-700", band: "from-orange-500 to-red-500", glyph: "text-orange-200" },
-  "resource-management": { icon: IconDrop, chip: "bg-cyan-50 text-cyan-700", band: "from-cyan-500 to-teal-500", glyph: "text-cyan-200" },
-  "community-economic": { icon: IconUsers, chip: "bg-violet-50 text-violet-700", band: "from-violet-500 to-purple-500", glyph: "text-violet-200" },
-  "social-service": { icon: IconHeart, chip: "bg-pink-50 text-pink-700", band: "from-pink-500 to-rose-400", glyph: "text-pink-200" },
+// Pemetaan kategori ke ikon. Warna dibatasi satu keluarga netral agar tidak
+// berubah menjadi pelangi kategori seperti umumnya template AI.
+export const CATEGORY_STYLE: Record<string, { icon: (p: { className?: string }) => React.ReactNode; chip: string }> = {
+  "smart-farming": { icon: IconSprout, chip: "bg-brand-100 text-brand-700" },
+  "agri-food-ecommerce": { icon: IconCart, chip: "bg-brand-100 text-brand-700" },
+  "e-government": { icon: IconGov, chip: "bg-brand-100 text-brand-700" },
+  "e-tourism": { icon: IconPin, chip: "bg-brand-100 text-brand-700" },
+  "financial-services": { icon: IconBank, chip: "bg-brand-100 text-brand-700" },
+  "information-system": { icon: IconDb, chip: "bg-brand-100 text-brand-700" },
+  "local-infrastructure": { icon: IconBolt, chip: "bg-brand-100 text-brand-700" },
+  "resource-management": { icon: IconDrop, chip: "bg-brand-100 text-brand-700" },
+  "community-economic": { icon: IconUsers, chip: "bg-brand-100 text-brand-700" },
+  "social-service": { icon: IconHeart, chip: "bg-brand-100 text-brand-700" },
 };
 
 export function CategoryIcon({ slug, className }: { slug: string; className?: string }) {
@@ -94,12 +95,12 @@ export function categoryChip(slug: string): string {
 }
 
 export function CategoryBand({ slug, className }: { slug: string; className?: string }) {
-  const entry = CATEGORY_STYLE[slug];
-  const I = entry?.icon ?? IconSprout;
+  const I = CATEGORY_STYLE[slug]?.icon ?? IconSprout;
   return (
-    <div className={cn("relative overflow-hidden bg-gradient-to-br", entry?.band ?? "from-brand-500 to-brand-700", className)}>
-      <I className={cn("absolute -right-3 -top-3 h-24 w-24 rotate-12 opacity-30", entry?.glyph ?? "text-white")} />
-      <I className="absolute bottom-2 left-3 h-7 w-7 text-white/90" />
+    <div className={cn("relative overflow-hidden bg-brand-800 text-brand-100", className)}>
+      <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "repeating-linear-gradient(135deg, currentColor 0 1px, transparent 1px 14px)" }} />
+      <I className="absolute -right-3 -top-4 h-28 w-28 opacity-20" />
+      <span className="absolute bottom-3 left-4 h-1 w-10 bg-accent-400" />
     </div>
   );
 }

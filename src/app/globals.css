@@ -1,27 +1,57 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #eef8f4;
-  --color-brand-100: #d7ece2;
-  --color-brand-200: #b0d9c6;
-  --color-brand-300: #84bfa6;
-  --color-brand-400: #568a73;
-  --color-brand-500: #347357;
-  --color-brand-600: #2b6049;
-  --color-brand-700: #234d3b;
-  --color-brand-800: #1d3f31;
-  --color-brand-900: #182f26;
-  --color-accent-400: #eab308;
-  --color-accent-500: #ca9a06;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #f5f2eb;
+  --color-brand-100: #e9e4d8;
+  --color-brand-200: #d3ccba;
+  --color-brand-300: #ada48e;
+  --color-brand-400: #7d7663;
+  --color-brand-500: #555a4e;
+  --color-brand-600: #364038;
+  --color-brand-700: #232c25;
+  --color-brand-800: #172019;
+  --color-brand-900: #0d1410;
+  --color-accent-400: #d96a3a;
+  --color-accent-500: #b4522a;
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-instrument), Georgia, serif;
 }
 
 body {
-  background: #eef8f4;
-  color: #1f2937;
+  background: var(--color-brand-50);
+  color: var(--color-brand-800);
   font-family: var(--font-sans);
+  line-height: 1.6;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-accent-400);
+  color: var(--color-brand-900);
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+
+.num { font-variant-numeric: tabular-nums; }
+
+.eyebrow {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
 }
 
 html {

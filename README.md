@@ -75,4 +75,4 @@ npm run smoke   # smoke test terhadap URL produksi
 | desa@sembalun.id | desa123 | VILLAGE → `/dashboard` |
 | kementerian@digidesa.id | kementerian123 | KEMENTERIAN → `/dashboard` |
 
-Dokumen lain: `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `SETUP.md`, `docs/CARA_KERJA_RAG.md`.
+Dokumen lain: `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `SETUP.md`, `DESIGN_SYSTEM.md`, `docs/CARA_KERJA_RAG.md`.
