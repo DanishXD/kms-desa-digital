@@ -2,6 +2,8 @@
 // 1) prisma/seed.ts (persist ke MongoDB)
 // 2) src/server/store.ts sebagai fallback in-memory saat DATABASE_URL kosong
 // Tidak ada data pribadi nyata — semua fiktif.
+// Data tambahan dibuat oleh scripts/generate-seed.mjs dan digabung di bawah.
+import { EXTRA_CLAIMS, EXTRA_INNOVATIONS, EXTRA_INNOVATORS, EXTRA_USERS, EXTRA_VILLAGES } from "./seed-extra";
 
 export const CATEGORIES = [
   { name: "Smart Farming", slug: "smart-farming", description: "Pertanian presisi berbasis sensor, IoT, dan data." },
@@ -17,7 +19,7 @@ export const CATEGORIES = [
 ] as const;
 
 export interface SeedUser { email: string; password: string; name: string; role: "INNOVATOR" | "VILLAGE" | "ADMIN" | "KEMENTERIAN"; }
-export const USERS: SeedUser[] = [
+const BASE_USERS: SeedUser[] = [
   { email: "admin@digidesa.id", password: "admin123", name: "Admin KMS", role: "ADMIN" },
   { email: "inovator@tani.id", password: "inovator123", name: "Ahmad Hidayat", role: "INNOVATOR" },
   { email: "inovator@desa.id", password: "inovator123", name: "Siti Rahayu", role: "INNOVATOR" },
@@ -28,14 +30,14 @@ export const USERS: SeedUser[] = [
 ];
 
 export interface SeedInnovator { userEmail: string; name: string; organization: string; bio: string; location: string; website?: string; }
-export const INNOVATORS: SeedInnovator[] = [
+const BASE_INNOVATORS: SeedInnovator[] = [
   { userEmail: "inovator@tani.id", name: "Ahmad Hidayat", organization: "TaniHub Labs Bogor", bio: "Pengembang sistem irigasi cerdas dan sensor lahan untuk petani hortikultura Jawa Barat.", location: "Bogor, Jawa Barat", website: "https://contoh.id/tanihub" },
   { userEmail: "inovator@desa.id", name: "Siti Rahayu", organization: "Sagara Digital", bio: "Fokus pada e-commerce agri-food dan digitalisasi BUMDes di wilayah Priangan.", location: "Bandung, Jawa Barat" },
   { userEmail: "inovator@irigasi.id", name: "Budi Santoso", organization: "Komunitas IrigasiKu", bio: "Relawan teknologi tepat guna untuk pengelolaan air desa dan PLTS atap.", location: "Cianjur, Jawa Barat" },
 ];
 
 export interface SeedVillage { userEmail?: string; name: string; province: string; regency: string; district: string; description: string; population: number; potential: string[]; infrastructure: string[]; digitalReadiness: string; }
-export const VILLAGES: SeedVillage[] = [
+const BASE_VILLAGES: SeedVillage[] = [
   { userEmail: "desa@petir.id", name: "Desa Petir", province: "Jawa Barat", regency: "Kab. Bogor", district: "Kec. Dramaga", description: "Desa pertanian padi dan palawija dengan BUMDes aktif dan pasar desa mingguan.", population: 8450, potential: ["pertanian", "UMKM", "pariwisata desa"], infrastructure: ["internet desa", "jalan tani", "pasar desa"], digitalReadiness: "MEDIUM" },
   { userEmail: "desa@sembalun.id", name: "Desa Sembalun", province: "Nusa Tenggara Barat", regency: "Kab. Lombok Timur", district: "Kec. Sembalun", description: "Kawasan kaki Gunung Rinjani dengan agrowisata dan kopi sembalun.", population: 12300, potential: ["pariwisata desa", "pertanian", "UMKM"], infrastructure: ["internet desa", "posyandu digital", "embung"], digitalReadiness: "HIGH" },
   { name: "Desa Karangrejo", province: "Jawa Barat", regency: "Kab. Sukabumi", district: "Kec. Cugenang", description: "Sentra perikanan air tawar dan akuakultur lele dengan 40 kolam kelompok.", population: 6720, potential: ["perikanan", "akuakultur", "UMKM"], infrastructure: ["jalan tani", "pasar desa"], digitalReadiness: "LOW" },
@@ -49,7 +51,7 @@ export interface SeedInnovation {
   problem: string; solution: string; benefits: string; implementation: string;
   technology: string; requirements: string; estimatedCost: string; impact: string;
 }
-export const INNOVATIONS: SeedInnovation[] = [
+const BASE_INNOVATIONS: SeedInnovation[] = [
   { title: "IrigasiKu Berbasis IoT", slug: "irigasiku-iot", shortDescription: "Jadwal irigasi otomatis berbasis kelembapan tanah untuk sawah.", description: "Sistem irigasi otomatis yang membaca kelembapan tanah lewat sensor kapasitif dan membuka katup solenoid sesuai jadwal. Petani memantau lewat aplikasi Android dan menerima notifikasi WhatsApp saat jadwal berubah.", categorySlug: "smart-farming", innovatorName: "Ahmad Hidayat", status: "PUBLISHED", problem: "Air irigasi sering terbuang karena jadwal manual tidak sesuai kebutuhan tanaman.", solution: "Sensor + mikrokontroler + katup otomatis dengan ambang yang bisa diatur per petak.", benefits: "Hemat air 30-40%, hasil panen naik 12% pada uji 2 musim tanam.", implementation: "Pasang 1 gateway + 4 sensor per hektar, kalibrasi 1 minggu, latih 2 operator desa.", technology: "ESP32, sensor capacitive, LoRa, aplikasi Android", requirements: "Sinyal seluler minimal 3G, sumber listrik surya 50Wp, 1 operator.", estimatedCost: "Rp 8-12 juta per hektar", impact: "120 petani di 3 desa menghemat 35% biaya pompa air." },
   { title: "Platform LumbungKu Desa", slug: "lumbungku-desa", shortDescription: "Marketplace gabah dan sayur langsung dari kelompok tani.", description: "Marketplace web yang mempertemukan kelompok tani dengan pembeli (pasar, katering, retail) tanpa perantara berlapis. Dilengkapi timbangan digital terintegrasi dan pencatatan transaksi otomatis untuk transparansi.", categorySlug: "agri-food-ecommerce", innovatorName: "Siti Rahayu", status: "PUBLISHED", problem: "Margin petani tipis karena rantai distribusi panjang dan harga tidak transparan.", solution: "Katalog digital + lelang harian + logistik bersama via BUMDes.", benefits: "Harga jual petani naik 15-20%, pembayaran tercatat rapi.", implementation: "Onboarding 1 BUMDes sebagai agregator, foto produk, uji transaksi 2 minggu.", technology: "Next.js, WhatsApp API, QRIS", requirements: "1 admin BUMDes melek HP, rekening bersama.", estimatedCost: "Rp 3-5 juta setup + Rp 200rb/bulan", impact: "Rp 480 juta transaksi dalam 6 bulan di 2 desa." },
   { title: "SuratDesa Mandiri", slug: "suratdesa-mandiri", shortDescription: "Anjungan dan aplikasi surat keterangan desa dalam 5 menit.", description: "Warga mengisi formulir dari HP atau anjungan di balai desa, perangkat desa verifikasi sekali klik, surat bertanda tangan elektronik terbit dengan nomor otomatis dan arsip digital.", categorySlug: "e-government", innovatorName: "Siti Rahayu", status: "PUBLISHED", problem: "Urus surat keterangan butuh bolak-balik ke balai desa dan menunggu berhari-hari.", solution: "Formulir digital + verifikasi 1 klik + tanda tangan elektronik + arsip.", benefits: "Waktu urus surat dari 3 hari menjadi 5 menit.", implementation: "Instalasi 1 minggu, migrasi template 12 jenis surat, latih 3 perangkat desa.", technology: "Web app, TTE tersertifikasi, printer thermal", requirements: "Komputer balai desa + internet stabil.", estimatedCost: "Rp 5-7 juta/tahun", impact: "2.300+ surat terbit di tahun pertama." },
@@ -68,7 +70,7 @@ export const INNOVATIONS: SeedInnovation[] = [
 ];
 
 export interface SeedClaim { innovationSlug: string; villageName: string; status: "PENDING" | "REVIEWING" | "APPROVED" | "REJECTED" | "CANCELLED"; message: string; notes?: string; }
-export const CLAIMS: SeedClaim[] = [
+const BASE_CLAIMS: SeedClaim[] = [
   { innovationSlug: "irigasiku-iot", villageName: "Desa Petir", status: "APPROVED", message: "Kami ingin memasang IrigasiKu di 2 hektar sawah kelompok Mekar Tani musim tanam berikutnya.", notes: "Disetujui — jadwal survei 12 Okt." },
   { innovationSlug: "suratdesa-mandiri", villageName: "Desa Sembalun", status: "APPROVED", message: "Antrean surat di balai kami panjang tiap Senin, mohon dibantu implementasi.", notes: "Disetujui — template 12 surat sudah dikirim." },
   { innovationSlug: "lumbungku-desa", villageName: "Desa Mekarsari", status: "REVIEWING", message: "Koperasi kami panen raya kentang bulan depan, ingin coba lelang via LumbungKu.", notes: "Menunggu verifikasi kapasitas gudang." },
@@ -86,3 +88,10 @@ export const ASSESSMENT_QUESTIONS: SeedQuestion[] = [
   { category: "Tata Kelola", text: "Apakah data kependudukan tersimpan rapi dalam format digital?", weight: 1.5, order: 6 },
   { category: "Ekonomi", text: "Apakah BUMDes/UMKM desa sudah menjual produk secara online?", weight: 1, order: 7 },
 ];
+
+// Dataset lengkap = contoh buatan tangan + data tambahan yang dihasilkan generator.
+export const USERS: SeedUser[] = [...BASE_USERS, ...EXTRA_USERS];
+export const INNOVATORS: SeedInnovator[] = [...BASE_INNOVATORS, ...EXTRA_INNOVATORS];
+export const VILLAGES: SeedVillage[] = [...BASE_VILLAGES, ...EXTRA_VILLAGES];
+export const INNOVATIONS: SeedInnovation[] = [...BASE_INNOVATIONS, ...EXTRA_INNOVATIONS];
+export const CLAIMS: SeedClaim[] = [...BASE_CLAIMS, ...EXTRA_CLAIMS];

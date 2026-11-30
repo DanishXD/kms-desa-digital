@@ -18,7 +18,7 @@ Buka http://localhost:3000. Banner kuning = mode demo (in-memory).
 
 1. Buat cluster gratis di https://cloud.mongodb.com → dapatkan connection string.
 2. `copy .env.example .env`, isi `DATABASE_URL` dan `AUTH_SECRET` (`openssl rand -base64 32`).
-3. `npm run db:push` (buat koleksi) → `npm run db:seed` (7 users, 3 inovator, 5 desa, 15 inovasi, 5 klaim, 7 pertanyaan).
+3. `npm run db:push` (buat koleksi) → `npm run db:seed` (37 users, 18 inovator, 20 desa, 75 inovasi, 65 klaim, 7 pertanyaan).
 4. `npm run dev`.
 
 Reset data: `npm run db:reset`.

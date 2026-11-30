@@ -24,7 +24,7 @@ flowchart TD
     B --> C{Rate limit 30/menit/IP}
     C -- lolos --> D[auth() membaca role dari sesi server]
     C -- gagal --> R429[429 Terlalu banyak permintaan]
-    D --> E[buildKnowledgeNodes<br/>inovasi tayang + desa + inovator + pengajuan + 7 dokumen]
+    D --> E[buildKnowledgeNodes<br/>52 inovasi tayang + 20 desa + 18 inovator + 65 pengajuan + 15 dokumen]
     E --> F{Intent agregasi?<br/>jumlah/berapa/ranking}
     F -- ya --> G[Hitung deterministik dari data<br/>bukan LLM]
     F -- tidak --> H[Tokenisasi + skor TF-IDF]
@@ -69,9 +69,11 @@ Jawaban yang memuat pengajuan selalu menyertakan `scopeNote`, misalnya
 | `villages` | profil desa + potensi | publik |
 | `innovators` | profil inovator | publik |
 | `claims` | pengajuan adopsi + status + catatan | klaim (role-scoped) |
-| `documents` | 7 dokumen pendukung website (alur adopsi, assessment, fitur, batasan, dll.) | publik |
+| `documents` | 15 dokumen pendukung website (alur adopsi, assessment, fitur, batasan, glosarium, FAQ, dll.) | publik |
 
-Total pada data demo: **30 node** (10 inovasi tayang + 5 desa + 3 inovator + 5 pengajuan + 7 dokumen).
+Total pada data demo: **170 node** (52 inovasi tayang + 20 desa + 18 inovator + 65 pengajuan + 15 dokumen). Angka ini berasal dari `src/data/seed-data.ts` dan `src/data/seed-extra.ts` setelah `npx prisma db seed`.
+
+Data tambahan dibuat dengan `node scripts/generate-seed.mjs`. Script itu menulis `src/data/seed-extra.ts` secara deterministik, jadi menjalankannya ulang tidak mengubah isi. `seed-data.ts` menggabungkan data bawaan dan data hasil generator. Seluruh nama, email, dan lokasi bersifat fiktif. Untuk menerapkannya ke MongoDB jalankan `npx prisma db seed`; untuk mode demo tanpa database, data langsung terbaca dari modul yang sama.
 
 ## 3. Retrieval
 
@@ -126,7 +128,7 @@ Diambil dari field `status` pada respons `POST /api/chat`. Nilainya dihitung ole
 | Akses dibatasi | `needs_permission` | Node relevan ada, tetapi role tidak berhak |
 | Butuh klarifikasi | `needs_clarification` | Pertanyaan kosong/terlalu umum |
 
-Di bawah badge, UI menampilkan metadata retrieval: `TF-IDF · ambang 0,6 · top-3 · 30 node`
+Di bawah badge, UI menampilkan metadata retrieval: `TF-IDF · ambang 0,6 · top-3 · 170 node`
 atau `Dihitung dari N entri data` untuk agregasi. Jadi badge tidak di-hardcode di client.
 
 ### b. Badge status data (di katalog, dashboard, admin)
@@ -168,7 +170,9 @@ Jika badge bertuliskan “Tayang”, artinya `Innovation.status === "PUBLISHED"`
 |---|---|
 | `src/lib/rag.ts` | tokenisasi, skor, filter role, abstention, perakitan jawaban |
 | `src/lib/aggregation.ts` | intent agregasi deterministik |
-| `src/server/rag-source.ts` | penyusunan 30 node korpus |
+| `src/server/rag-source.ts` | penyusunan 170 node korpus |
+| `src/server/rag-documents-extra.ts` | 8 dokumen pendukung tambahan |
+| `scripts/generate-seed.mjs` | generator deterministik untuk data dummy tambahan |
 | `src/app/api/chat/route.ts` | endpoint GET metadata + POST chat, scope klaim |
 | `src/components/chat-fab.tsx` | UI chat, badge, persistensi, tautan internal |
 | `src/components/ui.tsx` | badge status data |

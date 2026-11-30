@@ -1,0 +1,78 @@
+// Dokumen pendukung tambahan untuk korpus RAG. Isinya hanya fitur dan kebijakan
+// yang memang ada di website. Bukan naskah riset dan bukan dokumen berhak cipta.
+import type { KnowledgeNode } from "@/lib/rag";
+
+export const EXTRA_DOCUMENTS: KnowledgeNode[] = [
+  {
+    id: "doc_kategori_inovasi",
+    collection: "documents",
+    title: "Kategori inovasi di katalog KMS",
+    text: "kategori inovasi katalog daftar sepuluh kategori smart farming agri food e commerce e government e tourism financial services information system local infrastructure resource management community economic social service filter pencarian",
+    answer: "Katalog memakai sepuluh kategori: Smart Farming, Agri-Food Marketing and E-commerce, E-Government, E-Tourism, Financial Services, Information System, Local Infrastructure, Resource Management, Community and Economic Development, dan Social Service. Kategori bisa dipakai sebagai filter di halaman Inovasi.",
+    href: "/innovations",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_glosarium",
+    collection: "documents",
+    title: "Glosarium istilah KMS Desa Digital",
+    text: "glosarium istilah adopsi klaim inovasi inovator desa admin kementerian assessment bumdes kesiapan digital moderasi status draf tayang ditinjau",
+    answer: "Adopsi adalah pengajuan penggunaan inovasi oleh desa. Klaim adalah data pengajuan adopsi. Inovator adalah pembuat inovasi. Admin menyetujui inovasi dan klaim. Kementerian membaca ringkasan. Assessment mengukur kesiapan digital desa. Draf berarti belum tayang, ditinjau berarti menunggu admin, tayang berarti dapat dilihat publik.",
+    href: "/",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_faq_akun",
+    collection: "documents",
+    title: "Pertanyaan umum tentang akun dan peran",
+    text: "faq akun daftar masuk kata sandi peran inovator desa admin kementerian pendaftaran demo akun",
+    answer: "Halaman Daftar menyediakan akun INNOVATOR dan VILLAGE. Admin dan Kementerian memakai akun yang disiapkan pengelola. Pada mode demo tersedia akun contoh di halaman Masuk. Role menentukan menu dan data yang bisa diakses.",
+    href: "/register",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_alur_assessment",
+    collection: "documents",
+    title: "Alur assessment kesiapan digital desa",
+    text: "assessment kesiapan digital desa tujuh pertanyaan skor nol sampai seratus level low medium high rekomendasi prioritas riwayat",
+    answer: "Assessment berisi tujuh pertanyaan tentang infrastruktur, SDM, teknologi, literasi digital, tata kelola, dan ekonomi. Hasilnya berupa skor 0 sampai 100, level LOW, MEDIUM, atau HIGH, dan rekomendasi prioritas. Riwayat tersimpan untuk akun desa.",
+    href: "/assessment",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_privasi_demo",
+    collection: "documents",
+    title: "Data demo dan privasi chatbot",
+    text: "data demo fiktif privasi riwayat percakapan sessionStorage tidak dikirim ke server tab ditutup pengajuan akses role",
+    answer: "Seluruh data demo bersifat fiktif. Riwayat percakapan chatbot disimpan di sessionStorage pada browser dan hilang saat tab ditutup. Riwayat tidak dikirim ke server untuk disimpan. Detail pengajuan adopsi hanya ditampilkan kepada role yang berhak.",
+    href: "/",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_tips_pencarian",
+    collection: "documents",
+    title: "Tips bertanya ke asisten KMS",
+    text: "tips bertanya asisten chatbot pencarian sebutkan nama desa nama inovasi kategori persempit pertanyaan sumber abstain",
+    answer: "Sebutkan nama desa, nama inovasi, atau kategori agar jawaban lebih spesifik. Jika jawaban tidak ditemukan, persempit pertanyaan atau buka katalog. Setiap jawaban disertai sumber yang dapat diklik. Asisten abstain bila tidak ada bukti yang cukup.",
+    href: "/",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_alur_moderation",
+    collection: "documents",
+    title: "Alur moderasi inovasi oleh admin",
+    text: "alur moderasi inovasi admin draf diajukan ditinjau diterbitkan revisi status perubahan riwayat",
+    answer: "Inovasi baru berstatus DRAFT. Pengaju mengirimnya untuk ditinjau menjadi SUBMITTED atau UNDER_REVIEW. Admin dapat menerbitkan menjadi PUBLISHED atau meminta revisi. Hanya inovasi PUBLISHED yang tampil di katalog publik.",
+    href: "/admin/innovations",
+    sensitivity: "public",
+  },
+  {
+    id: "doc_agregasi",
+    collection: "documents",
+    title: "Agregasi dan peringkat di chatbot",
+    text: "agregasi peringkat jumlah berapa ranking terbanyak dihitung server deterministik tanpa sql bebas tanpa llm kategori adopsi desa inovator",
+    answer: "Pertanyaan seperti jumlah inovasi, ranking kategori, adopsi terbanyak, dan jumlah desa dihitung langsung di server dari data katalog. Tidak ada text to SQL bebas dan tidak ada angka yang dibuat oleh model bahasa. Ringkasan pengajuan mengikuti cakupan role.",
+    href: "/dashboard",
+    sensitivity: "public",
+  },
+];

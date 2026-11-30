@@ -12,7 +12,7 @@ Notification (userId, type, read) · AuditLog (actorId, action, entity)
 
 - Relasi via `@db.ObjectId`; integritas transisi di `store.ts`.
 - Enum status persis spec §6-7.
-- Seed: `prisma/seed.ts` ← `src/data/seed-data.ts` (7 users, 3 inovator, 5 desa, 15 inovasi, 5 klaim, 7 pertanyaan).
+- Seed: `prisma/seed.ts` ← `src/data/seed-data.ts` (37 users, 18 inovator, 20 desa, 75 inovasi, 65 klaim, 7 pertanyaan). Data tambahan ada di `src/data/seed-extra.ts`, dibuat oleh `node scripts/generate-seed.mjs`. Korpus RAG memakai 52 inovasi tayang + 20 desa + 18 inovator + 65 klaim + 15 dokumen = 170 node.
   Perintah: `npm run db:push && npm run db:seed` (reset: `npm run db:reset`).
 - Tanpa `DATABASE_URL`: app memakai replika in-memory dari dataset yang sama.
 - MongoDB Atlas: isi `DATABASE_URL`. Network Access: izinkan `0.0.0.0/0` agar Vercel terhubung.

@@ -24,11 +24,14 @@ src/
 ├── server/store.ts         # SATU repository: Prisma bila DATABASE_URL ada,
 │                           # fallback memori (seed-data) bila tidak.
 │                           # Business rules (§32) + guard transisi di sini.
-├── server/rag-source.ts    # korpus RAG: 4 koleksi KMS + dokumen pendukung website
+├── server/rag-source.ts    # korpus RAG: 4 koleksi KMS + 15 dokumen pendukung website
+├── server/rag-documents-extra.ts # 8 dokumen pendukung tambahan
 ├── lib/                    # scoring.ts, validation.ts (Zod), utils.ts,
 │                           # access.ts (claimFilterFor, canListAllInnovations),
 │                           # rate-limit.ts, site.ts, aggregation.ts, rag.ts, unit tests
-├── data/seed-data.ts       # dataset fiktif ID (dipakai seed + mode demo)
+├── data/seed-data.ts       # dataset fiktif + gabungan data tambahan (seed + mode demo)
+├── data/seed-extra.ts       # data tambahan dari scripts/generate-seed.mjs
+├── scripts/generate-seed.mjs # generator deterministik, aman dijalankan ulang
 ├── auth.ts                 # Auth.js v5: Credentials (rate limit) + Google opsional, JWT
 └── middleware              # tidak dipakai — guard via auth() di layout/page/API
 ```
@@ -38,6 +41,10 @@ src/
 - **Tanpa middleware file**: guard di server (`auth()` + redirect + 401/403).
 - **JWT session tanpa adapter DB**: login tetap jalan dalam mode demo.
 - **Store ganda**: satu interface, dua backend. Mode demo = baca dari seed, tulis ke memori.
+- **Dataset fiktif diperbesar**: 37 users, 18 inovator, 20 desa, 75 inovasi, 65 klaim, 7 pertanyaan.
+  Korpus RAG berisi 170 node (52 inovasi tayang + 20 desa + 18 inovator + 65 klaim + 15 dokumen).
+  Data tambahan berada di file terpisah dan dibuat oleh `node scripts/generate-seed.mjs`.
+  Jalankan `npx prisma db seed` untuk menerapkannya ke MongoDB.
 - **Design**: token brand hijau civic via `@theme` Tailwind v4.
 - **Chatbot RAG** (selaras Laporan Akhir): `src/lib/rag.ts` murni — retrieval KMS lebih dulu,
   dokumen pendukung sebagai fallback, threshold 0,6 / top-k 3, filter role + abstention sebelum

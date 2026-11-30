@@ -288,7 +288,7 @@ export function ChatFab() {
                 <ol className="mt-1 list-decimal space-y-0.5 pl-4">
                   <li>Pertanyaan + maksimal 6 pesan terakhir dikirim ke <code>/api/chat</code>.</li>
                   <li>Server membaca role dari sesi <code>auth()</code>, bukan dari body request.</li>
-                  <li>Korpus disusun dari MongoDB: inovasi tayang, desa, inovator, pengajuan, dan 7 dokumen pendukung.</li>
+                  <li>Korpus berisi 170 node: 52 inovasi tayang, 20 desa, 18 inovator, 65 pengajuan, dan 15 dokumen pendukung.</li>
                   <li>Tokenisasi → skor TF-IDF → ambil top-3 dengan ambang 0,6.</li>
                   <li>Filter akses role dijalankan sebelum skor: klaim hanya untuk ADMIN, DESA pemilik, atau INOVATOR pemilik inovasi.</li>
                   <li>Tidak ada bukti ≥0,6 → abstain; ada bukti → jawaban template + sumber + tautan.</li>

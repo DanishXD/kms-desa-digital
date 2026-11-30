@@ -5,6 +5,7 @@
 // Tidak ada konten dokumen research (Buku Inovasi IPB / Profil Desa Petir) yang
 // dipalsukan di sini: fallback memakai informasi yang memang ada di website.
 import { listClaims, listInnovations, listInnovators, listVillages } from "@/server/store";
+import { EXTRA_DOCUMENTS } from "@/server/rag-documents-extra";
 import type { KnowledgeNode } from "@/lib/rag";
 
 const asText = (v: unknown): string => {
@@ -164,5 +165,5 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
     };
   });
 
-  return [...innovationNodes, ...villageNodes, ...innovatorNodes, ...claimNodes, ...DOCUMENTS];
+  return [...innovationNodes, ...villageNodes, ...innovatorNodes, ...claimNodes, ...DOCUMENTS, ...EXTRA_DOCUMENTS];
 }
