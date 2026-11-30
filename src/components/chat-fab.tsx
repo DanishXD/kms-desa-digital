@@ -118,7 +118,7 @@ export function ChatFab() {
   // Riwayat dibuang bila akun yang login berbeda dari pemilik riwayat.
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/chat")
+    fetch("/api/chat", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (cancelled || !j) return;

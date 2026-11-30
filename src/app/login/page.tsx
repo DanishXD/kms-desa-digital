@@ -22,7 +22,7 @@ function LoginInner() {
         const r = await signIn("credentials", { email, password, redirect: false, callbackUrl });
         setLoading(false);
         if (r?.error) setError("Email atau kata sandi salah.");
-        else router.push(callbackUrl);
+        else { router.refresh(); router.push(callbackUrl); }
       }}
     >
       <Field label="Email"><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} /></Field>

@@ -18,6 +18,8 @@ import {
 
 interface HistoryItem { from?: string; text?: string }
 
+export const dynamic = "force-dynamic";
+
 const MAX_MESSAGE = 500;
 const HISTORY_LIMIT = 6;
 const HISTORY_TEXT_MAX = 200;
@@ -73,7 +75,7 @@ export async function GET() {
     // Dipakai UI untuk membuang riwayat chat bila akun berganti di tab yang sama.
     userId: typeof user.id === "string" ? user.id : null,
     retrieval: { mode: "lexical-tfidf", threshold: 0.6, topK: 3 },
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: Request) {

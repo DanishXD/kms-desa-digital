@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Footer, Navbar } from "@/components/layout";
+import { auth } from "@/auth";
+import { isDbMode } from "@/server/store";
+import { Footer } from "@/components/layout";
+import { Navbar } from "@/components/navbar";
+import type { SessionState } from "@/components/navbar";
 import { ChatFab } from "@/components/chat-fab";
 import { siteUrl } from "@/lib/site";
 
@@ -12,12 +16,19 @@ export const metadata: Metadata = {
   openGraph: { title: "KMS Desa Digital Indonesia", description: "Platform berbagi inovasi dan teknologi untuk memajukan desa di Nusantara.", locale: "id_ID", type: "website" },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth().catch(() => null);
+  const user = (session?.user ?? {}) as Record<string, unknown>;
+  const initial: SessionState = {
+    authenticated: !!session?.user,
+    name: typeof user.name === "string" ? user.name : null,
+    role: (typeof user.role === "string" ? user.role : null) as SessionState["role"],
+  };
   return (
     <html lang="id" className="h-full">
       <body className="flex min-h-full flex-col">
         <a href="#konten" className="sr-only focus:not-sr-only focus:absolute focus:bg-white focus:p-2">Lewati ke konten</a>
-        <Navbar />
+        <Navbar initial={initial} dbMode={isDbMode()} />
         <main id="konten" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8">{children}</main>
         <Footer />
         <ChatFab />
