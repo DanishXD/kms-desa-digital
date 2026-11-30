@@ -12,6 +12,7 @@ Auth via `auth()` server-side; role TIDAK dipercaya dari client.
 | PATCH | `/api/innovations` | pemilik/ADMIN | `{id, status?, ...fields}` — transisi divalidasi |
 | GET/POST/PATCH | `/api/claims` | login | GET dibatasi role: ADMIN semua; VILLAGE miliknya; INNOVATOR inovasinya. Desa ajukan; admin moderasi |
 | GET/POST | `/api/assessment` | publik | POST `{answers[]}` → `{totalScore, level, interpretation, recommendations, saved, assessmentId}`. Disimpan bila akun desa |
+| GET | `/api/chat` | publik (role dari sesi) | metadata sesi chatbot: `{role, label, claimScope, retrieval}` |
 | POST | `/api/chat` | publik (role dari sesi) | `{message, history?}` → jawaban RAG + sumber + status. Rate limit 30/menit/IP |
 | GET/PATCH | `/api/notifications` | login | daftar (20 terbaru) + unread; PATCH tandai semua dibaca |
 | GET | `/api/health` | publik | `{ok, mode}`. Cron harian |
@@ -45,7 +46,42 @@ Response:
 Retrieval memakai 4 koleksi KMS sebagai prioritas dan dokumen pendukung website sebagai fallback.
 Implementasi leksikal, bukan embedding/generator naskah.
 
+`status` di respons adalah **status jawaban RAG**, bukan status data di MongoDB. Nilainya dihitung di
+`src/lib/rag.ts` (retrieval) atau `src/lib/aggregation.ts` (agregat). Badge status data (Tayang, Draf,
+Ditinjau) berasal dari field `status` entity dan dirender oleh komponen `Badge` di `src/components/ui.tsx`.
+
+`GET /api/chat` (tanpa body) mengembalikan metadata untuk header UI:
+
+```json
+{
+  "role": "VILLAGE",
+  "label": "Akun Desa",
+  "claimScope": "Cakupan klaim: pengajuan desa Anda saja.",
+  "userId": "…",
+  "retrieval": { "mode": "lexical-tfidf", "threshold": 0.6, "topK": 3 }
+}
+```
+
+`userId` dipakai UI hanya untuk membuang riwayat `sessionStorage` bila akun berganti di tab yang sama.
+```
+
 Pertanyaan agregasi ("berapa inovasi", "ranking kategori", "adopsi terbanyak", "jumlah desa/inovator")
 dijawab lewat `retrieval.mode = "deterministic-aggregate"` — dihitung di server dari data katalog,
-tanpa LLM/SQL bebas. Ringkasan status klaim hanya untuk `ADMIN`/`KEMENTERIAN`; role lain mendapat
-`status: "needs_permission"`.
+tanpa LLM/SQL bebas.
+
+### Cakupan klaim di chatbot
+
+| Role | Detail pengajuan | Agregat status |
+|---|---|---|
+| `ADMIN` | semua | semua |
+| `VILLAGE` | desanya sendiri | desanya sendiri |
+| `INNOVATOR` | pengajuan pada inovasinya | inovasinya |
+| `KEMENTERIAN` | tidak (hanya agregat) | seluruh pengajuan |
+| `PUBLIC` | tidak | tidak |
+
+Filter dilakukan di server sebelum jawaban dibentuk (`canAccess` di `src/lib/rag.ts`), bukan di client.
+Jawaban yang memuat klaim menyertakan `scopeNote` yang menjelaskan cakupan role. Pertanyaan klaim
+spesifik ("status pengajuan Desa X") ditangani retrieval detail; intent agregat hanya aktif untuk
+pertanyaan hitungan/rekap ("jumlah/berapa/total pengajuan"). Bila pertanyaan hitungan menyebut
+desa/inovasi tertentu, hanya `ADMIN` yang mendapat rekap terfilter; role lain diarahkan ke retrieval
+detail agar `canAccess` menolak atau menampilkan data sesuai kepemilikan.

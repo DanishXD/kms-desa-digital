@@ -34,7 +34,9 @@ const nodes: KnowledgeNode[] = [
     answer: "Status: APPROVED — jadwal survei 12 Okt.",
     href: "/dashboard/claims",
     sensitivity: "claim",
+    villageId: "v_petir",
     villageName: "Desa Petir",
+    innovatorId: "n_irigasiku",
   },
   {
     id: "doc_assessment",
@@ -75,14 +77,19 @@ describe("roleFromSession", () => {
 
 describe("canAccess", () => {
   const claim = nodes.find((n) => n.id === "claim:1")!;
-  it("PUBLIC dan INNOVATOR tidak boleh melihat klaim", () => {
+  it("PUBLIC dan KEMENTERIAN tidak boleh melihat detail klaim", () => {
     expect(canAccess({ role: "PUBLIC" }, claim)).toBe(false);
-    expect(canAccess({ role: "INNOVATOR" }, claim)).toBe(false);
+    expect(canAccess({ role: "KEMENTERIAN" }, claim)).toBe(false);
   });
   it("ADMIN boleh; VILLAGE hanya klaim desanya sendiri", () => {
     expect(canAccess({ role: "ADMIN" }, claim)).toBe(true);
+    expect(canAccess({ role: "VILLAGE", villageId: "v_petir" }, claim)).toBe(true);
+    expect(canAccess({ role: "VILLAGE", villageId: "v_sembalun" }, claim)).toBe(false);
     expect(canAccess({ role: "VILLAGE", villageName: "Desa Petir" }, claim)).toBe(true);
-    expect(canAccess({ role: "VILLAGE", villageName: "Desa Sembalun" }, claim)).toBe(false);
+  });
+  it("INNOVATOR hanya klaim pada inovasi miliknya", () => {
+    expect(canAccess({ role: "INNOVATOR", innovatorId: "n_irigasiku" }, claim)).toBe(true);
+    expect(canAccess({ role: "INNOVATOR", innovatorId: "n_lain" }, claim)).toBe(false);
   });
 });
 
@@ -133,6 +140,34 @@ describe("retrieve", () => {
     const r = retrieve({ role: "ADMIN" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
     expect(r.status).toBe("found");
     expect(r.sources.some((s) => s.collection === "claims")).toBe(true);
+    expect(r.scopeNote).toContain("seluruh pengajuan");
+  });
+
+  it("VILLAGE pemilik melihat klaim desanya dengan catatan cakupan", () => {
+    const r = retrieve({ role: "VILLAGE", villageId: "v_petir", villageName: "Desa Petir" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("found");
+    expect(r.sources.some((s) => s.collection === "claims")).toBe(true);
+    expect(r.scopeNote).toContain("desa Anda");
+  });
+
+  it("INNOVATOR pemilik melihat klaim inovasinya", () => {
+    const r = retrieve({ role: "INNOVATOR", innovatorId: "n_irigasiku" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("found");
+    expect(r.sources.some((s) => s.collection === "claims")).toBe(true);
+    expect(r.scopeNote).toContain("inovasi Anda");
+  });
+
+  it("INNOVATOR lain ditolak", () => {
+    const r = retrieve({ role: "INNOVATOR", innovatorId: "n_lain" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("needs_permission");
+    expect(r.scopeNote).toContain("inovasi Anda");
+  });
+
+  it("KEMENTERIAN hanya boleh agregat, bukan detail klaim", () => {
+    const r = retrieve({ role: "KEMENTERIAN" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("needs_permission");
+    expect(r.reply).toContain("agregat");
+    expect(r.scopeNote).toContain("KEMENTERIAN");
   });
 
   it("meminta klarifikasi untuk input kosong", () => {

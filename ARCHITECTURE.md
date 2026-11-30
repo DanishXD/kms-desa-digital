@@ -43,10 +43,16 @@ src/
   dokumen pendukung sebagai fallback, threshold 0,6 / top-k 3, filter role + abstention sebelum
   generation, sumber/tautan, status keyakinan kualitatif. Role berasal dari `auth()`.
   Retrieval leksikal deterministik — jangan diklaim sebagai embedding mxbai/Ollama atau generator.
+  Riwayat chat disimpan di `sessionStorage` (bukan server) agar tahan refresh dan hilang saat tab ditutup;
+  tautan sumber internal memakai `next/link` agar tidak me-reload halaman.
 - **Akses data**: `claimFilterFor` + `listClaimsForUser` memastikan klaim hanya terbaca sesuai role.
+  Detail klaim di chatbot: ADMIN semua, VILLAGE desanya, INNOVATOR inovasinya; KEMENTERIAN hanya
+  agregat; PUBLIC tidak mendapat akses. `canAccess` di `src/lib/rag.ts` menegakkan aturan ini
+  sebelum skor retrieval dan menyertakan `scopeNote` di jawaban.
 - **Rate limit**: in-memory fixed window (best-effort di serverless).
 - **Vitest** dibatasi ke `src/**/*.test.ts` via `vitest.config.mjs`.
 - **Agregasi/ranking deterministik**: `lib/aggregation.ts` hanya menjawab intent yang di-allowlist;
-  status klaim dibatasi ADMIN/KEMENTERIAN. Tidak ada text-to-SQL bebas.
+  agregat klaim memakai data yang sudah di-scope route (ADMIN semua, VILLAGE desanya, INNOVATOR
+  inovasinya, KEMENTERIAN agregat, PUBLIC ditolak). Tidak ada text-to-SQL bebas.
 - **SEO**: `siteUrl()` resolve origin dari env/Vercel/localhost.
 - **Deploy**: Vercel + MongoDB Atlas, cron health harian, smoke test.

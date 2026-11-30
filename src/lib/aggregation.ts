@@ -1,7 +1,7 @@
 // Agregasi/peringkat deterministik untuk chatbot.
 // Sengaja TIDAK memakai LLM / text-to-SQL: hanya intent yang di-allowlist dan
 // dihitung dari data yang sudah tervalidasi di server. Tidak ada angka rekaan.
-import type { ChatRole, RagResult, RagSource } from "./rag";
+import { claimScopeNote, type ChatRole, type RagResult, type RagSource } from "./rag";
 
 export interface AggregateInnovation {
   title: string;
@@ -26,13 +26,32 @@ const ID = {
   totalInnovations: /(berapa|jumlah|total).*(inovasi|innovation)|(inovasi|innovation).*(berapa|jumlah|total)/i,
   categories: /(kategori|category).*(terbanyak|peringkat|ranking|jumlah|sebaran)|(terbanyak|peringkat|ranking).*(kategori|category)/i,
   adoption: /(adopsi|klaim|claim).*(terbanyak|peringkat|ranking|top)|(inovasi|innovation).*(terbanyak|paling banyak|peringkat|ranking).*(adopsi|klaim|claim)/i,
-  claimStatus: /(status|jumlah|berapa).*(pengajuan|klaim|claim|adopsi)|(pengajuan|klaim|claim|adopsi).*(status|jumlah|berapa)/i,
+  // Hanya pertanyaan hitungan/rekap. "Status pengajuan Desa X" sengaja tidak
+  // masuk sini agar ditangani retrieval detail dengan filter role.
+  claimStatus: /(jumlah|berapa|total|ringkasan|rekap|statistik).*(pengajuan|klaim|claim|adopsi)|(pengajuan|klaim|claim|adopsi).*(jumlah|berapa|total|ringkasan|rekap|statistik)/i,
   villages: /(berapa|jumlah|total).*(desa|village)|(desa|village).*(berapa|jumlah|total)/i,
   innovators: /(berapa|jumlah|total).*(inovator|innovator)|(inovator|innovator).*(berapa|jumlah|total)/i,
 };
 
 function source(title: string, href: string, snippet: string): RagSource {
   return { title, collection: "innovations", href, snippet, score: 1 };
+}
+
+/**
+ * Mendeteksi nama desa/inovasi yang disebut eksplisit. Pertanyaan seperti
+ * "berapa pengajuan Desa Petir" bukan rekap global: untuk role selain ADMIN
+ * query dibiarkan ke retrieval detail agar filter akses dan scopeNote berlaku.
+ */
+function mentionedEntity(
+  msg: string,
+  data: AggregateData,
+): { village?: string; innovation?: string } | null {
+  const lower = msg.toLowerCase();
+  const village = data.villages.map((v) => v.name).find((n) => n && lower.includes(n.toLowerCase()));
+  const innovation = [...new Set(data.claims.map((c) => c.innovationTitle))]
+    .find((n) => n && lower.includes(n.toLowerCase()));
+  if (!village && !innovation) return null;
+  return { village, innovation };
 }
 
 /**
@@ -98,25 +117,55 @@ export function aggregateAnswer(
   }
 
   if (ID.claimStatus.test(msg)) {
-    const privileged = role === "ADMIN" || role === "KEMENTERIAN";
-    if (!privileged) {
+    if (role === "PUBLIC") {
       return {
         ...base(
-          "Ringkasan status pengajuan adopsi hanya tersedia untuk ADMIN dan KEMENTERIAN. Sebagai alternatif, lihat status pengajuan desa Anda di dashboard atau gunakan katalog inovasi.",
+          "Ringkasan pengajuan adopsi memerlukan akun. ADMIN melihat seluruh pengajuan; akun DESA melihat pengajuan desanya; akun INOVATOR melihat pengajuan pada inovasinya; KEMENTERIAN hanya melihat agregat. Masuk ke akun Anda atau buka katalog inovasi.",
           [source("Katalog inovasi", "/innovations", "Informasi publik tentang adopsi.")],
         ),
         status: "needs_permission",
         abstained: true,
+        scopeNote: claimScopeNote({ role }),
       };
     }
+    const mention = mentionedEntity(msg, data);
+    // Nama desa/inovasi yang disebut spesifik bukan rekap. Role selain ADMIN
+    // dialihkan ke retrieval detail supaya canAccess + scopeNote menolak atau
+    // menampilkan data sesuai kepemilikan, bukan menghitung data yang ter-scope.
+    if (mention && role !== "ADMIN") return null;
+    const scopedClaims = mention
+      ? data.claims.filter((c) =>
+          (!mention.village || c.villageName.toLowerCase() === mention.village.toLowerCase()) &&
+          (!mention.innovation || c.innovationTitle.toLowerCase() === mention.innovation.toLowerCase()),
+        )
+      : data.claims;
+    const entityText = mention
+      ? ` untuk ${[mention.village, mention.innovation].filter(Boolean).join(" / ")}`
+      : "";
+    const scopeText = (role === "ADMIN"
+      ? "seluruh pengajuan"
+      : role === "KEMENTERIAN"
+        ? "agregat seluruh pengajuan (detail per pengajuan tidak ditampilkan)"
+        : role === "VILLAGE"
+          ? "pengajuan desa Anda"
+          : "pengajuan pada inovasi Anda") + entityText;
     const counts = new Map<string, number>();
-    data.claims.forEach((c) => counts.set(c.status, (counts.get(c.status) ?? 0) + 1));
+    scopedClaims.forEach((c) => counts.set(c.status, (counts.get(c.status) ?? 0) + 1));
     const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-    if (!rows.length) return null;
-    return base(
-      `Status pengajuan adopsi saat ini: ${rows.map(([k, v]) => `${k} ${v}`).join(", ")}. Total ${data.claims.length} pengajuan. Dihitung deterministik dari data adopsi.`,
-      [source("Moderasi pengajuan", "/admin", "Ringkasan pengajuan untuk admin.")],
-    );
+    if (!rows.length) {
+      return {
+        ...base(`Belum ada pengajuan adopsi dalam cakupan Anda (${scopeText}).`, []),
+        scopeNote: claimScopeNote({ role }),
+      };
+    }
+    const href = role === "ADMIN" ? "/admin" : role === "KEMENTERIAN" ? "/dashboard" : "/dashboard/claims";
+    return {
+      ...base(
+        `Status ${scopeText} saat ini: ${rows.map(([k, v]) => `${k} ${v}`).join(", ")}. Total ${scopedClaims.length} pengajuan. Dihitung deterministik dari data adopsi.`,
+        [source("Pengajuan adopsi", href, "Ringkasan pengajuan sesuai cakupan role.")],
+      ),
+      scopeNote: claimScopeNote({ role }),
+    };
   }
 
   if (ID.villages.test(msg)) {

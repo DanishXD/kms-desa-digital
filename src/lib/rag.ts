@@ -23,7 +23,9 @@ export type Sensitivity = "public" | "claim" | "pii";
 /** Identitas peminta — role SELALU berasal dari server (auth()), bukan body. */
 export interface Principal {
   role: ChatRole;
+  villageId?: string;
   villageName?: string;
+  innovatorId?: string;
   innovatorName?: string;
 }
 
@@ -39,7 +41,10 @@ export interface KnowledgeNode {
   href?: string;
   sensitivity: Sensitivity;
   /** Dipakai untuk membatasi klaim hanya pada desa pemiliknya. */
+  villageId?: string;
   villageName?: string;
+  /** Dipakai untuk membatasi klaim hanya pada inovator pemilik inovasinya. */
+  innovatorId?: string;
 }
 
 export interface RagSource {
@@ -150,21 +155,54 @@ export function roleFromSession(role: string | null | undefined): ChatRole {
   return "PUBLIC";
 }
 
+/** Label role untuk header chatbot dan respons API. */
+export function roleLabel(role: ChatRole): string {
+  switch (role) {
+    case "ADMIN": return "Admin KMS";
+    case "VILLAGE": return "Akun Desa";
+    case "INNOVATOR": return "Akun Inovator";
+    case "KEMENTERIAN": return "Kementerian (baca-saja)";
+    default: return "Publik (belum masuk)";
+  }
+}
+
 /**
- * Kebijakan akses node. Klaim/PII hanya untuk ADMIN, atau VILLAGE pada desanya
- * sendiri. KEMENTERIAN sengaja dibatasi (agregasi/role itu lemah di laporan).
+ * Penjelasan cakupan klaim per role. Dipakai di UI dan jawaban chatbot supaya
+ * pengguna tahu mengapa sebuah pengajuan terlihat atau tidak terlihat.
+ */
+export function claimScopeNote(principal: Principal): string {
+  switch (principal.role) {
+    case "ADMIN":
+      return "Cakupan klaim: seluruh pengajuan (akun ADMIN).";
+    case "VILLAGE":
+      return `Cakupan klaim: pengajuan desa Anda${principal.villageName ? ` (${principal.villageName})` : ""} saja.`;
+    case "INNOVATOR":
+      return "Cakupan klaim: pengajuan pada inovasi Anda saja.";
+    case "KEMENTERIAN":
+      return "Cakupan klaim: agregat saja; detail per pengajuan tidak ditampilkan untuk akun KEMENTERIAN.";
+    default:
+      return "Cakupan klaim: pengunjung publik tidak memiliki akses ke pengajuan adopsi.";
+  }
+}
+
+/**
+ * Kebijakan akses node. Klaim/PII hanya untuk:
+ *   - ADMIN (semua),
+ *   - VILLAGE pada desanya sendiri,
+ *   - INNOVATOR pada pengajuan inovasi miliknya.
+ * KEMENTERIAN dan PUBLIC tidak menerima detail pengajuan; KEMENTERIAN hanya
+ * mendapat agregat lewat intent "jumlah pengajuan per status".
  */
 export function canAccess(principal: Principal, node: KnowledgeNode): boolean {
   if (node.sensitivity === "public") return true;
   if (principal.role === "ADMIN") return true;
   if (node.sensitivity === "claim" || node.sensitivity === "pii") {
-    if (
-      principal.role === "VILLAGE" &&
-      principal.villageName &&
-      node.villageName &&
-      principal.villageName === node.villageName
-    ) {
-      return true;
+    if (principal.role === "VILLAGE") {
+      if (principal.villageId && node.villageId) return principal.villageId === node.villageId;
+      return !!principal.villageName && principal.villageName === node.villageName;
+    }
+    if (principal.role === "INNOVATOR") {
+      return !!principal.innovatorId && principal.innovatorId === node.innovatorId;
     }
     return false;
   }
@@ -306,10 +344,17 @@ export function retrieve(
       );
     }
     if (denied.length > 0 && deniedBest >= options.threshold) {
+      const reply = principal.role === "KEMENTERIAN"
+        ? "Saya menemukan pengajuan yang relevan, tetapi akun KEMENTERIAN hanya boleh melihat agregat, bukan detail per pengajuan. Coba tanyakan “jumlah pengajuan per status” untuk ringkasan."
+        : principal.role === "INNOVATOR"
+          ? "Pengajuan yang relevan hanya dapat dilihat oleh inovator pemilik inovasi tersebut. Akun Anda tidak memiliki akses ke pengajuan ini; hubungi admin KMS bila Anda merasa ini keliru."
+          : "Saya menemukan informasi yang relevan, tetapi datanya termasuk pengajuan/PII yang tidak dapat ditampilkan untuk role Anda. Akses dibatasi di server sebelum jawaban dibentuk. Masuk sebagai ADMIN, akun DESA pemilik pengajuan, atau INOVATOR pemilik inovasi untuk melihatnya.";
       return abstain(
         principal, "needs_permission",
-        "Saya menemukan informasi yang relevan, tetapi datanya termasuk pengajuan/PII yang tidak dapat ditampilkan untuk role Anda. Akses dibatasi di server sebelum jawaban dibentuk. Hubungi admin KMS bila Anda memerlukan akses.",
+        reply,
         nodes, options,
+        [],
+        claimScopeNote(principal),
       );
     }
     if (best >= 0.3) {
@@ -340,7 +385,13 @@ export function retrieve(
   const suggestions = picks
     .map((r) => `Detail ${collectionLabel(r.node.collection)}: ${r.node.title}`)
     .slice(0, 2);
-  if (principal.role === "ADMIN" || principal.role === "VILLAGE") suggestions.push("Status pengajuan adopsi");
+  if (principal.role === "ADMIN" || principal.role === "VILLAGE" || principal.role === "INNOVATOR") suggestions.push("Status pengajuan adopsi");
+
+  const includesClaims = picks.some((r) => r.node.collection === "claims");
+  const notes = [
+    usedDocuments ? "Fallback dokumen dipakai karena retrieval KMS tidak lolos threshold." : "",
+    includesClaims ? claimScopeNote(principal) : "",
+  ].filter(Boolean);
 
   return {
     reply,
@@ -348,9 +399,7 @@ export function retrieve(
     abstained: false,
     sources: picks.map((r) => toSource(r.node, r.score)),
     suggestions: [...suggestions, "Cara adopsi inovasi?"].slice(0, 3),
-    scopeNote: usedDocuments
-      ? "Fallback dokumen dipakai karena retrieval KMS tidak lolos threshold."
-      : undefined,
+    scopeNote: notes.length ? notes.join(" ") : undefined,
     role: principal.role,
     retrieval: {
       mode: "lexical-tfidf",

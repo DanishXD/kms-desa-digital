@@ -2,7 +2,8 @@ import Link from "next/link";
 import { IconInbox } from "./icons";
 import { cn, statusLabel } from "@/lib/utils";
 
-// Badge status — warna semantik konsisten di seluruh app.
+// Badge status DATA — nilainya berasal dari field `status` di database
+// (Innovation.status / Claim.status / Assessment.level), bukan dihitung client.
 export function Badge({ status, className }: { status: string; className?: string }) {
   const color =
     status === "PUBLISHED" || status === "APPROVED" ? "bg-green-100 text-green-800"
@@ -10,7 +11,14 @@ export function Badge({ status, className }: { status: string; className?: strin
     : ["REJECTED"].includes(status) ? "bg-red-100 text-red-800"
     : status === "REVISION_REQUIRED" ? "bg-orange-100 text-orange-800"
     : "bg-gray-100 text-gray-700";
-  return <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", color, className)}>{statusLabel(status)}</span>;
+  return (
+    <span
+      title={`Status data dari database: ${status} (${statusLabel(status)})`}
+      className={cn("inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", color, className)}
+    >
+      {statusLabel(status)}
+    </span>
+  );
 }
 
 export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {

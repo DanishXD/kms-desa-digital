@@ -74,20 +74,27 @@ const DOCUMENTS: KnowledgeNode[] = [
     id: "doc_batasan",
     collection: "documents",
     title: "Batasan dan kebijakan chatbot KMS",
-    text: "batasan cakupan chatbot abstain tidak ditemukan sumber keamanan data role privasi bukan keputusan resmi hubungi admin",
-    answer: "Chatbot hanya menjawab seputar data KMS dan dokumen pendukung. Jika tidak ada sumber atau akses tidak sah, chatbot abstain dan tidak mengarang jawaban. Hubungi admin/pengelola KMS untuk data resmi.",
+    text: "batasan cakupan chatbot abstain tidak ditemukan sumber keamanan data role privasi status pengajuan adopsi klaim admin desa pemilik inovator pemilik inovasi kementerian agregat bukan keputusan resmi hubungi admin",
+    answer: "Chatbot hanya menjawab seputar data KMS dan dokumen pendukung. Detail pengajuan adopsi hanya untuk ADMIN, akun DESA pemilik pengajuan, dan INOVATOR pemilik inovasi; KEMENTERIAN hanya melihat agregat; publik tidak mendapat akses. Jika tidak ada sumber atau akses tidak sah, chatbot abstain dan tidak mengarang jawaban. Hubungi admin/pengelola KMS untuk data resmi.",
     href: "/",
     sensitivity: "public",
   },
 ];
 
 export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
-  const [innovations, villages, innovators, claims] = await Promise.all([
-    listInnovations({ publishedOnly: true, perPage: 200 }),
+  // Semua inovasi diambil agar pengajuan pada inovasi non-tayang tetap bisa
+  // dipetakan ke inovator pemiliknya; node katalog tetap hanya yang PUBLISHED.
+  const [allInnovations, villages, innovators, claims] = await Promise.all([
+    listInnovations({ publishedOnly: false, perPage: 200 }),
     listVillages(),
     listInnovators(),
     listClaims(),
   ]);
+  const innovations = {
+    ...allInnovations,
+    items: allInnovations.items.filter((i) => i.status === "PUBLISHED"),
+  };
+  const innovationById = new Map(allInnovations.items.map((i) => [i.id, i]));
 
   const innovationNodes: KnowledgeNode[] = innovations.items.map((i) => {
     const benefits = asText((i as Record<string, unknown>).benefits);
@@ -141,6 +148,7 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
   });
 
   const claimNodes: KnowledgeNode[] = claims.map((c) => {
+    const innovation = innovationById.get(c.innovationId);
     const text = ["pengajuan", "adopsi", c.innovationTitle, c.villageName, c.status, c.message, c.notes].filter(Boolean).join(" ");
     return {
       id: `claim:${c.id}`,
@@ -150,7 +158,9 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
       answer: `Status: ${c.status}${c.notes ? ` — ${c.notes}` : ""}`,
       href: "/dashboard/claims",
       sensitivity: "claim",
+      villageId: c.villageId,
       villageName: c.villageName,
+      innovatorId: innovation?.innovatorId,
     };
   });
 

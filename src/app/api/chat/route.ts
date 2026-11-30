@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { claimFilterFor } from "@/lib/access";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { aggregateAnswer } from "@/lib/aggregation";
 import { buildKnowledgeNodes } from "@/server/rag-source";
 import { listClaims, listInnovations, listInnovators, listVillages } from "@/server/store";
 import {
   CHAT_DISCLAIMER,
+  claimScopeNote,
   retrieve,
   roleFromSession,
+  roleLabel,
   type ChatRole,
   type RagResult,
   type RagStatus,
@@ -53,6 +56,24 @@ function toJson(result: RagResult) {
   };
 }
 
+/**
+ * Metadata sesi chatbot untuk header UI: siapa yang sedang bertanya dan
+ * cakupan klaim apa yang berlaku. Role tetap dibaca dari sesi server.
+ */
+export async function GET() {
+  const session = await auth().catch(() => null);
+  const user = (session?.user ?? {}) as Record<string, unknown>;
+  const role = roleFromSession(user.role as string | undefined);
+  return NextResponse.json({
+    role,
+    label: roleLabel(role),
+    claimScope: claimScopeNote({ role }),
+    // Dipakai UI untuk membuang riwayat chat bila akun berganti di tab yang sama.
+    userId: typeof user.id === "string" ? user.id : null,
+    retrieval: { mode: "lexical-tfidf", threshold: 0.6, topK: 3 },
+  });
+}
+
 export async function POST(req: Request) {
   const limit = rateLimit(`chat:${clientIp(req)}`, CHAT_LIMIT, CHAT_WINDOW_MS);
   if (!limit.ok) {
@@ -82,34 +103,55 @@ export async function POST(req: Request) {
       if (prev?.text) effective = `${prev.text} ${msg}`;
     }
 
+    const sessionUser = (session?.user ?? {}) as Record<string, unknown>;
+    const villageId = sessionUser.villageId as string | undefined;
+    const innovatorId = sessionUser.innovatorId as string | undefined;
+
     const nodes = await buildKnowledgeNodes();
     // Agregasi/peringkat dijawab dari hitungan deterministik di server,
     // BUKAN dari LLM. Data diambil dengan batas 200 (seluruh katalog demo).
-    const [ innov, villages, innovators, claims ] = await Promise.all([
+    const [ innov, villages, innovators, allClaims ] = await Promise.all([
       listInnovations({ publishedOnly: false, perPage: 200 }),
       listVillages(),
       listInnovators(),
       listClaims(),
     ]);
+    const innovationById = new Map(innov.items.map((i) => [i.id, i]));
+    // Agregat klaim mengikuti scope role yang sama dengan detail klaim:
+    // ADMIN semua, VILLAGE desanya, INNOVATOR inovasinya, KEMENTERIAN agregat
+    // nasional tanpa detail, PUBLIC tidak mendapat data klaim.
+    const scope = claimFilterFor({ role, villageId, innovatorId });
+    const claimsForAggregate = role === "PUBLIC"
+      ? []
+      : role === "KEMENTERIAN"
+        ? allClaims
+        : scope.all
+          ? allClaims
+          : allClaims.filter((c) =>
+              scope.villageId
+                ? c.villageId === scope.villageId
+                : scope.innovatorId
+                  ? innovationById.get(c.innovationId)?.innovatorId === scope.innovatorId
+                  : false,
+            );
     const aggregate = aggregateAnswer(
       effective,
       {
         innovations: innov.items.map((i) => ({ title: i.title, slug: i.slug, categoryName: i.categoryName, status: i.status, claimCount: i.claimCount })),
         villages: villages.map((v) => ({ name: v.name })),
         innovators: innovators.map((n) => ({ name: n.name })),
-        claims: claims.map((c) => ({ status: c.status, villageName: c.villageName, innovationTitle: c.innovationTitle })),
+        claims: claimsForAggregate.map((c) => ({ status: c.status, villageName: c.villageName, innovationTitle: c.innovationTitle })),
       },
       role,
     );
     if (aggregate) return NextResponse.json(toJson(aggregate));
-    const sessionUser = (session?.user ?? {}) as Record<string, unknown>;
-    const villageId = sessionUser.villageId as string | undefined;
-    const innovatorId = sessionUser.innovatorId as string | undefined;
 
     const result = retrieve(
       {
         role,
+        villageId,
         villageName: nodes.find((n) => n.id === `village:${villageId}`)?.title,
+        innovatorId,
         innovatorName: nodes.find((n) => n.id === `innovator:${innovatorId}`)?.title,
       },
       effective,

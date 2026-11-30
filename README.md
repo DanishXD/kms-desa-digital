@@ -13,9 +13,12 @@ Produksi: https://kms-desa-digital.vercel.app · Repo: https://github.com/Danish
   SEO (metadata/OG/sitemap/robots)
 - **Chatbot RAG:** tanya-jawab bahasa alami — retrieval KMS (inovasi/desa/inovator/klaim) lebih dulu,
   dokumen pendukung sebagai fallback; role diambil dari sesi server (bukan body client), abstention di
-  bawah threshold 0,6, sumber/tautan verifikasi, status keyakinan kualitatif, dan disclaimer Bab 10 laporan
+  bawah threshold 0,6, sumber/tautan verifikasi, status keyakinan kualitatif, dan disclaimer Bab 10 laporan.
+  Header chat menampilkan role pemakai; riwayat disimpan di `sessionStorage` agar tidak hilang saat
+  refresh, dan tautan sumber internal memakai `next/link` agar tidak me-reload halaman
 - **Agregasi/peringkat:** pertanyaan "berapa/ranking/terbanyak" dijawab deterministik di server (intent
-  allowlist, tanpa LLM/SQL bebas); ringkasan status klaim hanya ADMIN/KEMENTERIAN
+  allowlist, tanpa LLM/SQL bebas). Detail klaim: ADMIN semua, DESA pemilik, INOVATOR pemilik inovasi;
+  KEMENTERIAN hanya agregat; publik tidak mendapat akses
 - **Auth:** email+password (bcrypt) + Google OAuth opsional (Auth.js v5), role
   `INNOVATOR/VILLAGE/ADMIN/KEMENTERIAN`
 - **Inovator:** dashboard, CRUD inovasi, submission tracker
@@ -29,7 +32,7 @@ Produksi: https://kms-desa-digital.vercel.app · Repo: https://github.com/Danish
 ## Tech stack
 
 Next.js 16.4.6 (App Router) · TypeScript · Tailwind v4 · Prisma 6 (MongoDB) · Auth.js v5 ·
-Zod · bcryptjs · Recharts · Vitest. Unit test 51 lulus + smoke test produksi.
+Zod · bcryptjs · Recharts · Vitest. Unit test 62 lulus + smoke test produksi.
 
 > **Catatan integritas:** retrieval chatbot ini leksikal deterministik (TF-IDF ringan) dan berjalan
 > di dalam aplikasi. Ini **bukan** embedding `mxbai-embed-large`/Ollama dan **bukan** generator
@@ -50,7 +53,7 @@ Reset data: `npm run db:reset`.
 ## Test & quality
 
 ```bash
-npm test        # vitest (51 unit test)
+npm test        # vitest (62 unit test)
 npm run lint    # eslint src prisma
 npx tsc --noEmit
 npm run build
@@ -69,4 +72,4 @@ npm run smoke   # smoke test terhadap URL produksi
 | desa@sembalun.id | desa123 | VILLAGE → `/dashboard` |
 | kementerian@digidesa.id | kementerian123 | KEMENTERIAN → `/dashboard` |
 
-Dokumen lain: `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `SETUP.md`.
+Dokumen lain: `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `SETUP.md`, `docs/CARA_KERJA_RAG.md`.
