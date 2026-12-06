@@ -31,15 +31,15 @@ export default function RegisterPage() {
       >
         <Field label="Nama lengkap / nama desa"><input required minLength={3} value={form.name} onChange={(e) => set("name", e.target.value)} className={inputCls} placeholder="cth: Desa Petir" /></Field>
         <Field label="Email"><input required type="email" value={form.email} onChange={(e) => set("email", e.target.value)} className={inputCls} /></Field>
-        <Field label="Kata sandi (min. 6)"><input required type="password" minLength={6} value={form.password} onChange={(e) => set("password", e.target.value)} className={inputCls} /></Field>
+        <Field label="Kata sandi (min. 8)"><input required type="password" minLength={8} value={form.password} onChange={(e) => set("password", e.target.value)} className={inputCls} /></Field>
         <Field label="Daftar sebagai">
           <select value={form.role} onChange={(e) => set("role", e.target.value)} className={inputCls}>
             <option value="VILLAGE">Perangkat Desa — adopsi inovasi</option>
             <option value="INNOVATOR">Inovator — publikasi inovasi</option>
           </select>
         </Field>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button disabled={loading} className={btnPrimary + " w-full"}>{loading ? "Mendaftar…" : "Buat Akun"}</button>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <button disabled={loading} aria-busy={loading} className={btnPrimary + " w-full"}>{loading ? "Mendaftar…" : "Buat Akun"}</button>
         <p className="text-center text-sm text-gray-500">Sudah punya akun? <Link href="/login" className="font-semibold text-brand-600 hover:underline">Masuk</Link></p>
       </form>
     </div>
