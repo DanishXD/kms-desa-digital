@@ -5,8 +5,7 @@ import { logError } from "@/lib/errors";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { aggregateAnswer } from "@/lib/aggregation";
-import { buildKnowledgeNodes } from "@/server/rag-source";
-import { listClaims, listInnovations, listInnovators, listVillages } from "@/server/store";
+import { loadKnowledgeData } from "@/server/rag-source";
 import {
   CHAT_DISCLAIMER,
   claimScopeNote,
@@ -130,16 +129,13 @@ export async function POST(req: Request) {
     const villageId = sessionUser.villageId as string | undefined;
     const innovatorId = sessionUser.innovatorId as string | undefined;
 
-    const nodes = await buildKnowledgeNodes();
+    const knowledge = await loadKnowledgeData();
+    const nodes = knowledge.nodes;
     // Agregasi/peringkat dijawab dari hitungan deterministik di server,
-    // BUKAN dari LLM. Data diambil dengan batas 200 (seluruh katalog demo).
-    const [ innov, villages, innovators, allClaims ] = await Promise.all([
-      listInnovations({ publishedOnly: false, perPage: 2000 }),
-      listVillages(),
-      listInnovators(),
-      listClaims(),
-    ]);
-    const innovationById = new Map(innov.items.map((i) => [i.id, i]));
+    // BUKAN dari LLM. Semua data berasal dari satu loader yang sama dengan
+    // korpus retrieval, jadi tidak ada query ganda.
+    const allClaims = knowledge.claims;
+    const innovationById = new Map(knowledge.innovations.map((i) => [i.id, i]));
     // Agregat klaim mengikuti scope role yang sama dengan detail klaim:
     // ADMIN semua, VILLAGE desanya, INNOVATOR inovasinya, KEMENTERIAN agregat
     // nasional tanpa detail, PUBLIC tidak mendapat data klaim.
@@ -160,9 +156,9 @@ export async function POST(req: Request) {
     const aggregate = aggregateAnswer(
       effective,
       {
-        innovations: innov.items.map((i) => ({ title: i.title, slug: i.slug, categoryName: i.categoryName, status: i.status, claimCount: i.claimCount })),
-        villages: villages.map((v) => ({ name: v.name })),
-        innovators: innovators.map((n) => ({ name: n.name })),
+        innovations: knowledge.innovations.map((i) => ({ title: i.title, slug: i.slug, categoryName: i.categoryName, status: i.status, claimCount: i.claimCount })),
+        villages: knowledge.villages.map((v) => ({ name: v.name })),
+        innovators: knowledge.innovators.map((n) => ({ name: n.name })),
         claims: claimsForAggregate.map((c) => ({ status: c.status, villageName: c.villageName, innovationTitle: c.innovationTitle })),
       },
       role,

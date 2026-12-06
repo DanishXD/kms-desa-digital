@@ -65,6 +65,8 @@ export const innovationPatchSchema = z.object({
   status: innovationStatusSchema.optional(),
 });
 
+export const claimStatusSchema = z.enum(["PENDING", "REVIEWING", "APPROVED", "REJECTED", "CANCELLED"]);
+
 export const claimSchema = z.object({
   innovationId: z.string().min(1).max(ID_MAX),
   message: z.string().min(10, "Ceritakan kebutuhan desa minimal 10 karakter").max(2000),

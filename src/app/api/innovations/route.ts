@@ -4,7 +4,7 @@ import { canListAllInnovations } from "@/lib/access";
 import { publicError } from "@/lib/errors";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { parsePositiveInt } from "@/lib/query";
-import { innovationPatchSchema, innovationSchema } from "@/lib/validation";
+import { innovationPatchSchema, innovationSchema, innovationStatusSchema } from "@/lib/validation";
 import { createInnovation, getInnovation, listInnovations, updateInnovation } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
@@ -15,10 +15,12 @@ export async function GET(req: Request) {
   const isAdmin = canListAllInnovations(role);
   const { searchParams } = new URL(req.url);
   const all = isAdmin && searchParams.get("all") === "1";
+  // Nilai status asing diabaikan agar tidak menghasilkan daftar kosong bohong.
+  const status = innovationStatusSchema.safeParse(searchParams.get("status"));
   const data = await listInnovations({
     q: searchParams.get("q") ?? undefined,
     category: searchParams.get("category") ?? undefined,
-    status: isAdmin ? searchParams.get("status") ?? undefined : undefined,
+    status: isAdmin && status.success ? status.data : undefined,
     sort: searchParams.get("sort") ?? undefined,
     page: parsePositiveInt(searchParams.get("page"), 1, 10_000),
     perPage: parsePositiveInt(searchParams.get("perPage"), 9, 48),

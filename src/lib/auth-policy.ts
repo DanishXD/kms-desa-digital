@@ -46,11 +46,19 @@ export function sessionPatch(fresh: FreshSessionUser | null): SessionPatch {
 }
 
 /**
- * Hanya izinkan path internal. Menolak `https://…`, `//host`, dan backslash
- * yang bisa dinormalisasi browser menjadi host lain.
+ * Hanya izinkan path internal. Menolak `https://…`, `//host`, backslash, dan
+ * karakter kontrol (tab/newline/CR) yang bisa dinormalisasi browser menjadi
+ * `//host`. Validasi akhir memakai URL parser: origin hasil resolusi harus
+ * tetap origin tiruan, bukan host lain.
  */
 export function safeCallback(value: string | null | undefined, fallback = "/dashboard"): string {
   if (!value || !value.startsWith("/")) return fallback;
-  if (value.includes("\\") || value.startsWith("//")) return fallback;
+  if (/[\u0000-\u001f\u007f\\]/.test(value)) return fallback;
+  try {
+    const url = new URL(value, "https://x.invalid");
+    if (url.origin !== "https://x.invalid") return fallback;
+  } catch {
+    return fallback;
+  }
   return value;
 }

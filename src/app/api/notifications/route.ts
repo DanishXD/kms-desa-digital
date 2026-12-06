@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { publicError } from "@/lib/errors";
+import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { markNotificationsRead, userNotifications } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
@@ -20,7 +21,8 @@ export async function GET() {
   }
 }
 
-export async function PATCH() {
+export async function PATCH(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {

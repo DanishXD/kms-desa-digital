@@ -264,13 +264,40 @@ export function mapDbInnovation(i: DbInnovationRow): InnovationFull {
   };
 }
 export interface InnovationQuery { q?: string; category?: string; status?: string; mine?: string; sort?: string; page?: number; perPage?: number; publishedOnly?: boolean; }
+
+type PrismaLike = NonNullable<Awaited<ReturnType<typeof prisma>>>;
+
+/**
+ * Lengkapi baris inovasi yang dibaca tanpa `include` (relasi wajib yatim).
+ * Label dicari terpisah dan adopsi dihitung dari klaim APPROVED.
+ */
+async function hydrateInnovationRows(p: PrismaLike, rows: DbInnovationRow[]): Promise<InnovationFull[]> {
+  const [categories, innovators, adopted] = await Promise.all([
+    p.category.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.categoryId))] } } }),
+    p.innovator.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.innovatorId))] } } }),
+    p.claim.findMany({ where: { innovationId: { in: rows.map((r) => r.id) }, status: "APPROVED" }, select: { innovationId: true, villageId: true } }),
+  ]);
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const invById = new Map(innovators.map((n) => [n.id, n]));
+  return rows.map((r) => mapDbInnovation({
+    ...r,
+    category: catById.get(r.categoryId) ?? null,
+    innovator: invById.get(r.innovatorId) ?? null,
+    claims: adopted.filter((c) => c.innovationId === r.id),
+  }));
+}
+
 export async function listInnovations(query: InnovationQuery = {}) {
+  // `mine` wajib berisi id: undefined/kosong pernah berarti "semua inovasi".
+  if ("mine" in query && (typeof query.mine !== "string" || !query.mine)) {
+    throw new AppError("Parameter mine wajib berisi id inovator.", 400);
+  }
   const p = await prisma();
   if (p) {
     const where: Record<string, unknown> = {};
     if (query.publishedOnly) where.status = "PUBLISHED";
     if (query.status) where.status = query.status;
-    if (query.mine !== undefined) where.innovatorId = query.mine;
+    if (query.mine) where.innovatorId = query.mine;
     if (query.category) where.category = { slug: query.category };
     if (query.q) where.OR = [
       { title: { contains: query.q, mode: "insensitive" } },
@@ -292,16 +319,22 @@ export async function listInnovations(query: InnovationQuery = {}) {
       ]);
       return { items: rows.map(mapDbInnovation), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
     } catch (e) {
-      // Indeks relasi rusak (data yatim) tidak boleh menjatuhkan katalog.
+      // Relasi wajib yatim membuat `include` melempar. Jangan kosongkan halaman:
+      // ulangi tanpa include, lalu isi label netral lewat lookup terpisah.
       if (!isInconsistentQueryResult(e)) throw e;
       logError("innovations:orphan", e);
-      return { items: [], total: 0, page, perPage, totalPages: 1 };
+      const [total, rows] = await Promise.all([
+        p.innovation.count({ where }),
+        p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage }),
+      ]);
+      const items = await hydrateInnovationRows(p, rows as unknown as DbInnovationRow[]);
+      return { items, total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
     }
   }
   let items = mem.innovations.map(toFull);
   if (query.publishedOnly) items = items.filter((i) => i.status === "PUBLISHED");
   if (query.status) items = items.filter((i) => i.status === query.status);
-  if (query.mine !== undefined) items = items.filter((i) => i.innovatorId === query.mine);
+  if (query.mine) items = items.filter((i) => i.innovatorId === query.mine);
   if (query.category) items = items.filter((i) => i.categorySlug === query.category);
   if (query.q) {
     const q = query.q.toLowerCase();
@@ -610,21 +643,31 @@ export async function listClaims(filter: { villageId?: string; status?: string; 
   if (filter.villageId === "" || filter.status === "" || filter.innovatorId === "") return [];
   const p = await prisma();
   if (p) {
+    const where = {
+      ...(filter.villageId ? { villageId: filter.villageId } : {}),
+      ...(filter.status ? { status: filter.status as "PENDING" } : {}),
+      ...(filter.innovatorId ? { innovation: { is: { innovatorId: filter.innovatorId } } } : {}),
+    };
     try {
       const rows = await p.claim.findMany({
-        where: {
-          ...(filter.villageId ? { villageId: filter.villageId } : {}),
-          ...(filter.status ? { status: filter.status as "PENDING" } : {}),
-          ...(filter.innovatorId ? { innovation: { is: { innovatorId: filter.innovatorId } } } : {}),
-        },
+        where,
         orderBy: { submittedAt: "desc" },
         include: { innovation: true, village: true },
       });
       return rows.map((c) => ({ id: c.id, innovationId: c.innovationId, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", villageId: c.villageId, villageName: c.village?.name ?? "Desa tidak ditemukan", status: c.status, message: c.message, notes: c.notes ?? undefined, submittedAt: c.submittedAt.toISOString(), reviewedAt: c.reviewedAt?.toISOString() }));
     } catch (e) {
+      // Relasi wajib yatim: ulangi tanpa include dan isi judul/nama lewat
+      // lookup terpisah, jangan kosongkan seluruh daftar.
       if (!isInconsistentQueryResult(e)) throw e;
       logError("claims:orphan", e);
-      return [];
+      const rows = await p.claim.findMany({ where, orderBy: { submittedAt: "desc" } });
+      const [innovations, villages] = await Promise.all([
+        p.innovation.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.innovationId))] } }, select: { id: true, title: true } }),
+        p.village.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.villageId))] } }, select: { id: true, name: true } }),
+      ]);
+      const titleById = new Map(innovations.map((i) => [i.id, i.title]));
+      const nameById = new Map(villages.map((v) => [v.id, v.name]));
+      return rows.map((c) => ({ id: c.id, innovationId: c.innovationId, innovationTitle: titleById.get(c.innovationId) ?? "Inovasi tidak ditemukan", villageId: c.villageId, villageName: nameById.get(c.villageId) ?? "Desa tidak ditemukan", status: c.status, message: c.message, notes: c.notes ?? undefined, submittedAt: c.submittedAt.toISOString(), reviewedAt: c.reviewedAt?.toISOString() }));
     }
   }
   let items = mem.claims.map(clone);

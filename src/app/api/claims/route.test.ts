@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.fn();
 vi.mock("@/auth", () => ({ auth: () => authMock() }));
 
-import { PATCH, POST } from "./route";
+import { PATCH, POST, GET } from "./route";
 import { resetMemoryForTests } from "@/server/store";
 
 const village = { user: { id: "u_seed_5", email: "desa@sembalun.id", name: "Perangkat Desa Sembalun", role: "VILLAGE", villageId: "v_seed_1" } };
+const admin = { user: { id: "u_seed_0", email: "admin@digidesa.id", name: "Admin KMS", role: "ADMIN" } };
 
 const jsonRequest = (url: string, method: string, body: unknown, headers: Record<string, string> = {}) =>
   new Request(url, { method, headers: { "content-type": "application/json", host: "kms.example", ...headers }, body: JSON.stringify(body) });
@@ -64,5 +65,14 @@ describe("PATCH /api/claims", () => {
     authMock.mockResolvedValue(village);
     const res = await PATCH(jsonRequest("https://kms.example/api/claims", "PATCH", { id: "cl_tidak_ada", action: "APPROVED" }));
     expect(res.status).toBe(403);
+  });
+});
+
+describe("GET /api/claims", () => {
+  it("mengabaikan nilai status yang tidak dikenal", async () => {
+    authMock.mockResolvedValue(admin);
+    const all = await (await GET(new Request("https://kms.example/api/claims"))).json();
+    const invalid = await (await GET(new Request("https://kms.example/api/claims?status=HACKED"))).json();
+    expect(invalid.items.length).toBe(all.items.length);
   });
 });

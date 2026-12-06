@@ -118,10 +118,9 @@ describe("listClaimsForUser", () => {
 });
 
 describe("fail-closed di level store", () => {
-  it("listInnovations dengan mine kosong mengembalikan nol, bukan semua", async () => {
-    const r = await listInnovations({ mine: "", publishedOnly: true });
-    expect(r.items).toEqual([]);
-    expect(r.total).toBe(0);
+  it("listInnovations dengan mine kosong atau undefined melempar, bukan mengembalikan semua", async () => {
+    await expect(listInnovations({ mine: "" })).rejects.toThrow(/mine/i);
+    await expect(listInnovations({ mine: undefined })).rejects.toThrow(/mine/i);
   });
 
   it("listAssessments tanpa villageId mengembalikan nol", async () => {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.fn();
 vi.mock("@/auth", () => ({ auth: () => authMock() }));
 
-import { PATCH, POST } from "./route";
+import { PATCH, POST, GET } from "./route";
 import { getInnovation, resetMemoryForTests } from "@/server/store";
 
 const admin = { user: { id: "u_seed_0", email: "admin@digidesa.id", name: "Admin KMS", role: "ADMIN" } };
@@ -71,5 +71,14 @@ describe("POST /api/innovations", () => {
     const res = await POST(jsonRequest("POST", { title: "Inovasi Uji", shortDescription: "Deskripsi singkat uji.", description: "Deskripsi lengkap yang cukup panjang untuk validasi.", categoryId: "c_tidak_ada" }));
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/INNOVATOR/);
+  });
+});
+
+describe("GET /api/innovations", () => {
+  it("mengabaikan nilai status yang tidak dikenal", async () => {
+    authMock.mockResolvedValue(admin);
+    const all = await (await GET(new Request("https://kms.example/api/innovations?all=1"))).json();
+    const invalid = await (await GET(new Request("https://kms.example/api/innovations?all=1&status=HACKED"))).json();
+    expect(invalid.items.length).toBe(all.items.length);
   });
 });

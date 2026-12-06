@@ -46,4 +46,11 @@ describe("POST /api/chat", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe("needs_clarification");
   });
+
+  it("menjawab agregasi dari data loader yang sama", async () => {
+    const res = await POST(request({ message: "berapa inovasi yang tayang?" }));
+    const data = await res.json();
+    expect(data.retrieval.mode).toBe("deterministic-aggregate");
+    expect(data.answer).toMatch(/inovasi/);
+  });
 });

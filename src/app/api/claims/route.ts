@@ -2,22 +2,29 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { publicError } from "@/lib/errors";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
-import { claimActionSchema, claimSchema } from "@/lib/validation";
+import { claimActionSchema, claimSchema, claimStatusSchema } from "@/lib/validation";
 import { cancelClaim, createClaim, listClaimsForUser, moderateClaim } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
 const toUser = (u: unknown) => u as unknown as SessionUser;
 
 export async function GET(req: Request) {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  const user = toUser(session.user);
-  const { searchParams } = new URL(req.url);
-  const items = await listClaimsForUser(user, {
-    villageId: searchParams.get("villageId") ?? undefined,
-    status: searchParams.get("status") ?? undefined,
-  });
-  return NextResponse.json({ items });
+  try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    const user = toUser(session.user);
+    const { searchParams } = new URL(req.url);
+    // Nilai status asing diabaikan, bukan diteruskan ke query.
+    const status = claimStatusSchema.safeParse(searchParams.get("status"));
+    const items = await listClaimsForUser(user, {
+      villageId: searchParams.get("villageId") ?? undefined,
+      status: status.success ? status.data : undefined,
+    });
+    return NextResponse.json({ items });
+  } catch (e) {
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
+  }
 }
 
 export async function POST(req: Request) {

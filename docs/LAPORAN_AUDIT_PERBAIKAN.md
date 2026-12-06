@@ -3,7 +3,7 @@
 Tanggal: 6 Desember 2026
 Repo: `C:\Users\danis\Documents\PPKBP\WEBSITE` (branch `main`, belum di-push)
 Baseline: commit `d8027b7` (redesign editorial, sudah di produksi)
-Hasil: 187 test lulus; daftar commit perbaikan ada di `git log d8027b7..HEAD` (laporan ini tidak mengunci angka yang cepat basi).
+Hasil: 196 test lulus, 29 file test; jumlah commit perbaikan di atas `d8027b7` dihitung dari `git log --oneline d8027b7..HEAD` (15 per commit terakhir ini), bukan dikunci manual di laporan.
 
 ## Ringkasan
 
@@ -26,6 +26,19 @@ perbaikan untuk sesi, store, dialog chat, header, dan test route yang belum ada.
 | verifikasi | `215c0e7` | Test notifications/register/assessment/analytics/IDOR + HIGH-04 |
 | verifikasi | `754de1f` | Laporan audit diperbarui |
 | verifikasi | `7d2fdcc` | Filter klaim kosong fail-closed + test session/HIGH-04 route |
+| verifikasi | `f4d27ff` | Laporan audit diperbarui |
+| verifikasi | (commit ini) | 4 sisa audit: safeCallback, fallback relasi yatim, satu loader chat, validasi status/Origin |
+
+### Putaran verifikasi keempat
+
+1. `safeCallback` menolak karakter kontrol (`\u0000-\u001f`, `\u007f`) dan backslash, lalu
+   memvalidasi lewat `new URL(value, "https://x.invalid")` dan memastikan origin tetap.
+2. `listInnovations`/`listClaims` tidak lagi mengembalikan daftar kosong saat relasi wajib
+   yatim: query diulang tanpa `include`, label diisi lewat lookup terpisah, `logError` tetap.
+3. Chat memakai satu loader (`loadKnowledgeData`) untuk korpus dan agregasi; klaim tidak
+   di-cache 30 detik, data publik di-cache.
+4. `PATCH /api/notifications` memeriksa Origin; `status` di GET klaim/inovasi divalidasi
+   enum (nilai asing diabaikan); GET klaim dibungkus `publicError`; `mine` wajib string.
 
 ## Tabel temuan → status
 
@@ -137,7 +150,7 @@ Keputusan tambahan dari putaran verifikasi:
 ## Hasil verifikasi
 
 - **Test:** 71 (baseline) → 91 → 100 → 106 → 111 → 141 → 147 → 164 → 183 →
-  187, 28 file test.
+  187 → 196, 29 file test.
 - Tiap fase: `npx tsc --noEmit` ✓, `npm run lint` ✓, `npm test` ✓.
 - Putaran akhir: `npm run build` ✓ (25 route), `npm run check:contrast` ✓
   (19/19), `npx prisma validate` ✓,

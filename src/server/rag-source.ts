@@ -84,27 +84,35 @@ const DOCUMENTS: KnowledgeNode[] = [
 
 /** Batas korpus: 2000 inovasi + direktori + klaim. */
 const CORPUS_LIMIT = 2000;
-/** Cache 30 detik: data katalog berubah jarang, chatbot tidak perlu query DB tiap pesan. */
+/** Cache 30 detik untuk data publik; klaim TIDAK di-cache (statusnya cepat berubah). */
 const CACHE_TTL_MS = 30_000;
-let cache: { at: number; nodes: KnowledgeNode[] } | null = null;
-let inflight: Promise<KnowledgeNode[]> | null = null;
 
-async function loadKnowledgeNodes(): Promise<KnowledgeNode[]> {
+interface PublicCorpus {
+  innovationNodes: KnowledgeNode[];
+  villageNodes: KnowledgeNode[];
+  innovatorNodes: KnowledgeNode[];
+  documents: KnowledgeNode[];
+  innovations: Awaited<ReturnType<typeof listInnovations>>["items"];
+  villages: Awaited<ReturnType<typeof listVillages>>;
+  innovators: Awaited<ReturnType<typeof listInnovators>>;
+  /** innovationId → innovatorId, untuk memetakan klaim ke pemilik inovasi. */
+  innovatorByInnovation: Map<string, string>;
+}
+
+let cache: { at: number; corpus: PublicCorpus } | null = null;
+let inflight: Promise<PublicCorpus> | null = null;
+
+async function loadPublicCorpus(): Promise<PublicCorpus> {
   // Semua inovasi diambil agar pengajuan pada inovasi non-tayang tetap bisa
   // dipetakan ke inovator pemiliknya; node katalog tetap hanya yang PUBLISHED.
-  const [allInnovations, villages, innovators, claims] = await Promise.all([
+  const [allInnovations, villages, innovators] = await Promise.all([
     listInnovations({ publishedOnly: false, perPage: CORPUS_LIMIT }),
     listVillages(),
     listInnovators(),
-    listClaims(),
   ]);
-  const innovations = {
-    ...allInnovations,
-    items: allInnovations.items.filter((i) => i.status === "PUBLISHED"),
-  };
-  const innovationById = new Map(allInnovations.items.map((i) => [i.id, i]));
+  const published = allInnovations.items.filter((i) => i.status === "PUBLISHED");
 
-  const innovationNodes: KnowledgeNode[] = innovations.items.map((i) => {
+  const innovationNodes: KnowledgeNode[] = published.map((i) => {
     const benefits = asText(i.benefits);
     const technology = asText(i.technology);
     const problem = asText(i.problem);
@@ -155,11 +163,40 @@ async function loadKnowledgeNodes(): Promise<KnowledgeNode[]> {
     };
   });
 
-  const claimNodes: KnowledgeNode[] = claims.map((c) => {
-    const innovation = innovationById.get(c.innovationId);
+  return {
+    innovationNodes,
+    villageNodes,
+    innovatorNodes,
+    documents: [...DOCUMENTS, ...EXTRA_DOCUMENTS],
+    innovations: allInnovations.items,
+    villages,
+    innovators,
+    innovatorByInnovation: new Map(allInnovations.items.map((i) => [i.id, i.innovatorId])),
+  };
+}
+
+async function getPublicCorpus(): Promise<PublicCorpus> {
+  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.corpus;
+  if (!inflight) {
+    inflight = loadPublicCorpus()
+      .then((corpus) => {
+        cache = { at: Date.now(), corpus };
+        return corpus;
+      })
+      .finally(() => {
+        inflight = null;
+      });
+  }
+  return inflight;
+}
+
+function claimNodes(
+  claims: Awaited<ReturnType<typeof listClaims>>,
+  innovatorByInnovation: Map<string, string>,
+): KnowledgeNode[] {
+  return claims.map((c) => {
     // Catatan moderator bersifat internal: jangan pernah masuk korpus yang
-    // bisa dibaca role lain lewat chatbot. Detail tetap tersedia di halaman
-    // pengajuan untuk ADMIN dan desa pemilik.
+    // bisa dibaca role lain lewat chatbot.
     const text = ["pengajuan", "adopsi", c.innovationTitle, c.villageName, c.status, c.message].filter(Boolean).join(" ");
     return {
       id: `claim:${c.id}`,
@@ -171,26 +208,42 @@ async function loadKnowledgeNodes(): Promise<KnowledgeNode[]> {
       sensitivity: "claim",
       villageId: c.villageId,
       villageName: c.villageName,
-      innovatorId: innovation?.innovatorId,
+      innovatorId: innovatorByInnovation.get(c.innovationId),
     };
   });
+}
 
-  return [...innovationNodes, ...villageNodes, ...innovatorNodes, ...claimNodes, ...DOCUMENTS, ...EXTRA_DOCUMENTS];
+export interface KnowledgeData {
+  nodes: KnowledgeNode[];
+  innovations: PublicCorpus["innovations"];
+  villages: PublicCorpus["villages"];
+  innovators: PublicCorpus["innovators"];
+  claims: Awaited<ReturnType<typeof listClaims>>;
+}
+
+/**
+ * Satu loader untuk chat: data publik di-cache, klaim selalu dibaca segar.
+ * Route tidak perlu mengulang query yang sama untuk agregasi.
+ */
+export async function loadKnowledgeData(): Promise<KnowledgeData> {
+  const [corpus, claims] = await Promise.all([getPublicCorpus(), listClaims()]);
+  return {
+    nodes: [
+      ...corpus.innovationNodes,
+      ...corpus.villageNodes,
+      ...corpus.innovatorNodes,
+      ...claimNodes(claims, corpus.innovatorByInnovation),
+      ...corpus.documents,
+    ],
+    innovations: corpus.innovations,
+    villages: corpus.villages,
+    innovators: corpus.innovators,
+    claims,
+  };
 }
 
 export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.nodes;
-  if (!inflight) {
-    inflight = loadKnowledgeNodes()
-      .then((nodes) => {
-        cache = { at: Date.now(), nodes };
-        return nodes;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-  }
-  return inflight;
+  return (await loadKnowledgeData()).nodes;
 }
 
 /** Hanya untuk test: buang cache agar perubahan data langsung terlihat. */

@@ -34,6 +34,16 @@ describe("safeCallback", () => {
     expect(safeCallback("/\\evil.example")).toBe("/dashboard");
     expect(safeCallback(null)).toBe("/dashboard");
   });
+
+  it("menolak karakter kontrol yang dinormalisasi browser menjadi //", () => {
+    expect(safeCallback("/\t/evil.com")).toBe("/dashboard");
+    expect(safeCallback("/\n/evil.com")).toBe("/dashboard");
+    expect(safeCallback("/\r/evil.com")).toBe("/dashboard");
+  });
+
+  it("tetap meloloskan path internal dengan query", () => {
+    expect(safeCallback("/innovations?page=2")).toBe("/innovations?page=2");
+  });
 });
 
 describe("sessionPatch", () => {
