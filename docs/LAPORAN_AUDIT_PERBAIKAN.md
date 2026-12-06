@@ -3,7 +3,7 @@
 Tanggal: 6 Desember 2026
 Repo: `C:\Users\danis\Documents\PPKBP\WEBSITE` (branch `main`, belum di-push)
 Baseline: commit `d8027b7` (redesign editorial, sudah di produksi)
-Hasil: 12 commit perbaikan, 187 test lulus (sumber kebenaran: `git log d8027b7..HEAD`)
+Hasil: 187 test lulus; daftar commit perbaikan ada di `git log d8027b7..HEAD` (laporan ini tidak mengunci angka yang cepat basi).
 
 ## Ringkasan
 
