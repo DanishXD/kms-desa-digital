@@ -15,7 +15,7 @@ export default async function AdminClaims({ searchParams }: { searchParams: Prom
   if (!session?.user) redirect("/login?callbackUrl=/admin/claims");
   if (role !== "ADMIN") redirect("/dashboard");
   const { status, page: pageParam } = await searchParams;
-  const all = await listClaims({ status });
+  const all = await listClaims({ status: status || undefined });
   const { items, page, totalPages, total } = paginate(all, parsePositiveInt(pageParam, 1), PER_PAGE);
   const tabs = [["", "Semua"], ["PENDING", "Menunggu"], ["REVIEWING", "Ditinjau"], ["APPROVED", "Disetujui"], ["REJECTED", "Ditolak"]];
   const href = (p: number) => {

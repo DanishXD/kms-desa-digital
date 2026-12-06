@@ -48,6 +48,21 @@ describe("PATCH /api/innovations", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Kategori tidak ditemukan.");
   });
+
+  it("mempertahankan solution/impact saat draf diajukan lewat route (HIGH-04)", async () => {
+    authMock.mockResolvedValue({ user: { id: "u_seed_1", email: "inovator@tani.id", name: "Ahmad Hidayat", role: "INNOVATOR", innovatorId: "n_seed_0" } });
+    const res = await PATCH(jsonRequest("PATCH", {
+      id: "i_seed_13",
+      solution: "Solusi lewat route.",
+      impact: "Dampak lewat route.",
+      status: "SUBMITTED",
+    }));
+    expect(res.status).toBe(200);
+    const item = await getInnovation("i_seed_13");
+    expect(item?.status).toBe("SUBMITTED");
+    expect(item?.solution).toBe("Solusi lewat route.");
+    expect(item?.impact).toBe("Dampak lewat route.");
+  });
 });
 
 describe("POST /api/innovations", () => {

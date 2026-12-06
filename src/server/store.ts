@@ -606,6 +606,8 @@ export async function createClaim(user: SessionUser, innovationId: string, messa
   return id;
 }
 export async function listClaims(filter: { villageId?: string; status?: string; innovatorId?: string } = {}) {
+  // Fail-closed: parameter yang ada tapi kosong tidak boleh berarti "semua".
+  if (filter.villageId === "" || filter.status === "" || filter.innovatorId === "") return [];
   const p = await prisma();
   if (p) {
     try {

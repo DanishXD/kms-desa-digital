@@ -6,6 +6,7 @@ import {
   getInnovator,
   getVillage,
   listAssessments,
+  listClaims,
   listClaimsForUser,
   listInnovations,
   listInnovators,
@@ -125,6 +126,13 @@ describe("fail-closed di level store", () => {
 
   it("listAssessments tanpa villageId mengembalikan nol", async () => {
     expect(await listAssessments("")).toEqual([]);
+  });
+
+  it("listClaims dengan filter kosong mengembalikan nol, bukan semua", async () => {
+    expect(await listClaims({ villageId: "" })).toEqual([]);
+    expect(await listClaims({ status: "" })).toEqual([]);
+    expect(await listClaims({ innovatorId: "" })).toEqual([]);
+    expect((await listClaims({})).length).toBeGreaterThan(0);
   });
 });
 
