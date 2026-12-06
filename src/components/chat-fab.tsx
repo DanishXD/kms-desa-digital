@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { IconChat, IconSend, IconX } from "./icons";
 import { CHAT_DISCLAIMER, claimScopeNote, roleLabel, type ChatRole, type RagStatus } from "@/lib/rag";
 
@@ -110,6 +110,9 @@ export function ChatFab() {
   const [showHelp, setShowHelp] = useState(false);
   const hasRestored = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
 
   // Role untuk header diambil dari sesi server. Efek dijalankan ulang saat
@@ -160,9 +163,15 @@ export function ChatFab() {
 
   // Pulihkan riwayat saat panel dibuka (event handler, bukan effect), supaya
   // tidak ada setState sinkron di dalam effect.
+  const closeChat = () => {
+    setOpen(false);
+    // Kembalikan fokus ke tombol pembuka agar navigasi keyboard tidak hilang.
+    toggleRef.current?.focus();
+  };
+
   const toggleChat = () => {
     if (open) {
-      setOpen(false);
+      closeChat();
       return;
     }
     if (!hasRestored.current) {
@@ -190,7 +199,32 @@ export function ChatFab() {
     if (!open) return;
     const box = boxRef.current;
     if (box) requestAnimationFrame(() => box.scrollTo({ top: box.scrollHeight }));
+    // Fokus masuk ke input saat dialog dibuka (bukan tertinggal di tombol).
+    requestAnimationFrame(() => inputRef.current?.focus());
   }, [open, msgs, loading, showHelp]);
+
+  // Escape menutup dialog dan Tab berputar di dalam panel (focus trap).
+  const onPanelKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      closeChat();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const nodes = panelRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    if (!nodes || nodes.length === 0) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const send = async (text: string) => {
     const q = text.trim();
@@ -237,6 +271,7 @@ export function ChatFab() {
     <>
       <button
         type="button"
+        ref={toggleRef}
         onClick={toggleChat}
         aria-label={open ? "Tutup chatbot asisten desa" : "Buka chatbot asisten desa"}
         aria-expanded={open}
@@ -245,7 +280,7 @@ export function ChatFab() {
         {open ? <IconX className="h-6 w-6" /> : <IconChat className="h-6 w-6" />}
       </button>
       {open && (
-        <div className="chat-panel fixed z-50 flex flex-col overflow-hidden rounded-md bg-white shadow-xl ring-1 ring-brand-300" role="dialog" aria-label="Asisten KMS Desa Digital">
+        <div ref={panelRef} onKeyDown={onPanelKeyDown} className="chat-panel fixed z-50 flex flex-col overflow-hidden rounded-md bg-white shadow-xl ring-1 ring-brand-300" role="dialog" aria-modal="true" aria-label="Asisten KMS Desa Digital">
           <div className="bg-brand-900 px-4 py-3 text-brand-50">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -289,7 +324,7 @@ export function ChatFab() {
                 <ol className="mt-1 list-decimal space-y-0.5 pl-4">
                   <li>Pertanyaan + maksimal 6 pesan terakhir dikirim ke <code>/api/chat</code>.</li>
                   <li>Server membaca role dari sesi <code>auth()</code>, bukan dari body request.</li>
-                  <li>Korpus berisi 170 node: 52 inovasi tayang, 20 desa, 18 inovator, 65 pengajuan, dan 15 dokumen pendukung.</li>
+                  <li>Korpus berisi inovasi tayang, profil desa, inovator, pengajuan (sesuai scope role), dan dokumen pendukung.</li>
                   <li>Tokenisasi → skor TF-IDF → ambil top-3 dengan ambang 0,6.</li>
                   <li>Filter akses role dijalankan sebelum skor: klaim hanya untuk ADMIN, DESA pemilik, atau INOVATOR pemilik inovasi.</li>
                   <li>Tidak ada bukti ≥0,6 → abstain; ada bukti → jawaban template + sumber + tautan.</li>
@@ -328,13 +363,13 @@ export function ChatFab() {
                         {STATUS_BADGE[m.status].label}
                       </span>
                       {m.retrieval && (
-                        <span className="text-[9px] text-gray-400" title="Metadata retrieval dari respons API">
+                        <span className="text-[10px] text-brand-500" title="Metadata retrieval dari respons API">
                           {retrievalLabel(m.retrieval)}
                         </span>
                       )}
                     </div>
                   )}
-                  {m.scopeNote && <p className="text-[10px] leading-snug text-gray-500">{m.scopeNote}</p>}
+                  {m.scopeNote && <p className="text-[10px] leading-snug text-brand-500">{m.scopeNote}</p>}
 
                   {m.sources && m.sources.length > 0 && (
                     <div className="space-y-1">
@@ -342,7 +377,7 @@ export function ChatFab() {
                         const body = (
                           <>
                             <span className="font-semibold text-brand-800">{s.title}</span>
-                            <span className="ml-1 text-[9px] uppercase tracking-wide text-brand-600">
+                            <span className="ml-1 text-[10px] uppercase tracking-wide text-brand-600">
                               {COLLECTION_LABEL[s.collection] ?? s.collection}
                             </span>
                             <span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-gray-600">{s.snippet}</span>
@@ -384,7 +419,7 @@ export function ChatFab() {
                 </div>
               ),
             )}
-            {loading && <p className="text-sm text-gray-400">Mencari sumber…</p>}
+            {loading && <p className="text-sm text-brand-500">Mencari sumber…</p>}
           </div>
 
           <div className="chat-quick flex flex-wrap gap-1.5 border-t border-gray-100 p-2">
@@ -402,6 +437,7 @@ export function ChatFab() {
           </div>
           <form className="flex gap-2 p-2" onSubmit={(e) => { e.preventDefault(); send(input); }}>
             <input
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Tulis pertanyaan…"
@@ -413,7 +449,7 @@ export function ChatFab() {
               <IconSend className="h-4 w-4" />
             </button>
           </form>
-          <p className="border-t border-gray-100 px-3 py-2 text-[10px] leading-snug text-gray-400">{CHAT_DISCLAIMER}</p>
+          <p className="border-t border-gray-100 px-3 py-2 text-[10px] leading-snug text-brand-500">{CHAT_DISCLAIMER}</p>
         </div>
       )}
     </>

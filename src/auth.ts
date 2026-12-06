@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import { isAllowedAuthProvider, SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS, shouldRefreshSessionUser } from "@/lib/auth-policy";
+import { isAllowedAuthProvider, SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS, sessionPatch, shouldRefreshSessionUser } from "@/lib/auth-policy";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { findUserById, verifyCredentials } from "@/server/store";
 
@@ -46,19 +46,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // Role bisa berubah (mis. dipromosikan/dicabut). Segarkan minimal tiap 5 menit
       // dan cabut isi token bila akun sudah tidak ada.
       if (token.sub && shouldRefreshSessionUser(token.checkedAt)) {
-        const fresh = await findUserById(token.sub);
-        if (fresh) {
-          token.role = fresh.role;
-          token.innovatorId = fresh.innovatorId;
-          token.villageId = fresh.villageId;
-          token.name = fresh.name;
-          token.email = fresh.email;
-        } else {
-          token.role = undefined;
-          token.innovatorId = undefined;
-          token.villageId = undefined;
+        try {
+          const fresh = await findUserById(token.sub);
+          Object.assign(token, sessionPatch(fresh));
+          token.checkedAt = Date.now();
+        } catch {
+          // DB lambat/error sesaat: JANGAN gugurkan sesi. Token tetap hidup
+          // sampai maxAge dan percobaan refresh diulang pada request berikutnya.
+          token.checkedAt = undefined;
         }
-        token.checkedAt = Date.now();
       }
       return token;
     },

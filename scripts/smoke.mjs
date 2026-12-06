@@ -93,7 +93,8 @@ await check("health check", async () => {
   assert(res.status === 200, `status ${res.status}`);
   const body = await res.json();
   assert(body.ok === true, "ok bukan true");
-  return body.mode;
+  // Kontrak publik health hanya {ok:true}; jangan bergantung pada mode/driver DB.
+  return "ok";
 });
 
 console.log(failed === 0 ? "\nSmoke test lulus." : `\n${failed} smoke test gagal.`);

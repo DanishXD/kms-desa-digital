@@ -270,7 +270,7 @@ export async function listInnovations(query: InnovationQuery = {}) {
     const where: Record<string, unknown> = {};
     if (query.publishedOnly) where.status = "PUBLISHED";
     if (query.status) where.status = query.status;
-    if (query.mine) where.innovatorId = query.mine;
+    if (query.mine !== undefined) where.innovatorId = query.mine;
     if (query.category) where.category = { slug: query.category };
     if (query.q) where.OR = [
       { title: { contains: query.q, mode: "insensitive" } },
@@ -301,7 +301,7 @@ export async function listInnovations(query: InnovationQuery = {}) {
   let items = mem.innovations.map(toFull);
   if (query.publishedOnly) items = items.filter((i) => i.status === "PUBLISHED");
   if (query.status) items = items.filter((i) => i.status === query.status);
-  if (query.mine) items = items.filter((i) => i.innovatorId === query.mine);
+  if (query.mine !== undefined) items = items.filter((i) => i.innovatorId === query.mine);
   if (query.category) items = items.filter((i) => i.categorySlug === query.category);
   if (query.q) {
     const q = query.q.toLowerCase();
@@ -538,14 +538,16 @@ export async function saveAssessment(
   });
   return { id };
 }
-export async function listAssessments(villageId?: string, limit = 10): Promise<AssessmentSummary[]> {
+export async function listAssessments(villageId: string, limit = 10): Promise<AssessmentSummary[]> {
+  // Fail-closed: tanpa villageId tidak ada yang dikembalikan, bukan semua data.
+  if (!villageId) return [];
   const p = await prisma();
   if (p) {
-    const rows = await p.assessmentResult.findMany({ where: villageId ? { villageId } : undefined, orderBy: { createdAt: "desc" }, take: limit });
+    const rows = await p.assessmentResult.findMany({ where: { villageId }, orderBy: { createdAt: "desc" }, take: limit });
     return rows.map((r) => ({ id: r.id, villageId: r.villageId ?? undefined, villageName: r.villageName ?? undefined, score: r.score, level: r.level, createdAt: r.createdAt.toISOString() }));
   }
   return clone(mem.assessments
-    .filter((a) => !villageId || a.villageId === villageId)
+    .filter((a) => a.villageId === villageId)
     .slice(0, limit)
     .map((a) => ({ id: a.id, villageId: a.villageId, villageName: a.villageName, score: a.score, level: a.level, createdAt: a.createdAt })));
 }

@@ -18,6 +18,33 @@ export function shouldRefreshSessionUser(checkedAt: unknown, now = Date.now()): 
   return typeof checkedAt !== "number" || !Number.isFinite(checkedAt) || now - checkedAt >= ROLE_REFRESH_MS;
 }
 
+export interface FreshSessionUser {
+  role: string;
+  innovatorId?: string;
+  villageId?: string;
+  name: string;
+  email: string;
+}
+
+export interface SessionPatch {
+  role: string | undefined;
+  innovatorId: string | undefined;
+  villageId: string | undefined;
+  name?: string;
+  email?: string;
+}
+
+/**
+ * Patch klaim sesi dari hasil lookup user.
+ * `null` = user TERBUKTI tidak ada → cabut role/id.
+ * DB error TIDAK boleh dipetakan ke sini sebagai null: pemanggil harus
+ * mempertahankan token apa adanya sampai maxAge.
+ */
+export function sessionPatch(fresh: FreshSessionUser | null): SessionPatch {
+  if (!fresh) return { role: undefined, innovatorId: undefined, villageId: undefined };
+  return { role: fresh.role, innovatorId: fresh.innovatorId, villageId: fresh.villageId, name: fresh.name, email: fresh.email };
+}
+
 /**
  * Hanya izinkan path internal. Menolak `https://…`, `//host`, dan backslash
  * yang bisa dinormalisasi browser menjadi host lain.
