@@ -12,7 +12,8 @@ describe("securityHeaders", () => {
 
   it("tidak mengizinkan eval di produksi", () => {
     expect(contentSecurityPolicy(false)).not.toContain("unsafe-eval");
-    expect(contentSecurityPolicy(false)).toContain("upgrade-insecure-requests");
+    // Tidak memaksa upgrade http→https: preview/local `next start` tetap bisa diuji.
+    expect(contentSecurityPolicy(false)).not.toContain("upgrade-insecure-requests");
     expect(contentSecurityPolicy(false)).not.toContain("ws:");
   });
 
@@ -20,6 +21,5 @@ describe("securityHeaders", () => {
     const csp = contentSecurityPolicy(true);
     expect(csp).toContain("unsafe-eval");
     expect(csp).toContain("ws:");
-    expect(csp).not.toContain("upgrade-insecure-requests");
   });
 });

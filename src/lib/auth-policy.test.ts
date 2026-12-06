@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedAuthProvider, ROLE_REFRESH_MS, safeCallback, shouldRefreshSessionUser } from "./auth-policy";
+import { isAllowedAuthProvider, ROLE_REFRESH_MS, safeCallback, sessionPatch, shouldRefreshSessionUser } from "./auth-policy";
 
 describe("isAllowedAuthProvider", () => {
   it("hanya mengizinkan credentials", () => {
@@ -33,5 +33,17 @@ describe("safeCallback", () => {
     expect(safeCallback("//evil.example")).toBe("/dashboard");
     expect(safeCallback("/\\evil.example")).toBe("/dashboard");
     expect(safeCallback(null)).toBe("/dashboard");
+  });
+});
+
+describe("sessionPatch", () => {
+  const user = { role: "ADMIN", innovatorId: "n_1", villageId: "v_1", name: "Admin", email: "a@b.id" };
+
+  it("menyalin klaim terbaru dari user yang ada", () => {
+    expect(sessionPatch(user)).toEqual({ role: "ADMIN", innovatorId: "n_1", villageId: "v_1", name: "Admin", email: "a@b.id" });
+  });
+
+  it("mencabut klaim hanya saat user terbukti tidak ada", () => {
+    expect(sessionPatch(null)).toEqual({ role: undefined, innovatorId: undefined, villageId: undefined });
   });
 });

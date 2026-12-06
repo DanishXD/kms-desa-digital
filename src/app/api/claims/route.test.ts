@@ -41,6 +41,16 @@ describe("POST /api/claims", () => {
     const res = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "pendek" }));
     expect(res.status).toBe(400);
   });
+
+  it("menolak IDOR: desa lain tidak bisa membatalkan klaim desa pemilik", async () => {
+    authMock.mockResolvedValue(village);
+    const created = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "Kami ingin mencoba irigasi di sawah desa." }));
+    const { id } = await created.json();
+    // Desa Petir (v_seed_0) mencoba membatalkan klaim milik Desa Sembalun (v_seed_1).
+    authMock.mockResolvedValue({ user: { id: "u_seed_4", email: "desa@petir.id", name: "Perangkat Desa Petir", role: "VILLAGE", villageId: "v_seed_0" } });
+    const res = await PATCH(jsonRequest("https://kms.example/api/claims", "PATCH", { id, action: "CANCELLED" }));
+    expect(res.status).toBe(403);
+  });
 });
 
 describe("PATCH /api/claims", () => {

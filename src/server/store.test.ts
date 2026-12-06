@@ -5,6 +5,7 @@ import {
   getInnovation,
   getInnovator,
   getVillage,
+  listAssessments,
   listClaimsForUser,
   listInnovations,
   listInnovators,
@@ -40,6 +41,14 @@ describe("updateInnovation", () => {
     await updateInnovation(admin, "i_seed_0", { impact: "Dampak diperbarui admin." });
     const item = await getInnovation("i_seed_0");
     expect(item?.impact).toBe("Dampak diperbarui admin.");
+  });
+
+  it("mempertahankan solution/impact saat draf diajukan (HIGH-04)", async () => {
+    await updateInnovation(ahmad, "i_seed_13", { solution: "Solusi baru dari inovator.", impact: "Dampak baru dari inovator." }, "SUBMITTED");
+    const item = await getInnovation("i_seed_13");
+    expect(item?.status).toBe("SUBMITTED");
+    expect(item?.solution).toBe("Solusi baru dari inovator.");
+    expect(item?.impact).toBe("Dampak baru dari inovator.");
   });
 
   it("menolak kategori yang tidak ada", async () => {
@@ -104,6 +113,18 @@ describe("listClaimsForUser", () => {
   it("mempertahankan catatan moderator untuk ADMIN", async () => {
     const items = await listClaimsForUser(admin);
     expect(items.some((c) => typeof c.notes === "string" && c.notes.length > 0)).toBe(true);
+  });
+});
+
+describe("fail-closed di level store", () => {
+  it("listInnovations dengan mine kosong mengembalikan nol, bukan semua", async () => {
+    const r = await listInnovations({ mine: "", publishedOnly: true });
+    expect(r.items).toEqual([]);
+    expect(r.total).toBe(0);
+  });
+
+  it("listAssessments tanpa villageId mengembalikan nol", async () => {
+    expect(await listAssessments("")).toEqual([]);
   });
 });
 
