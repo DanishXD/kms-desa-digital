@@ -3,7 +3,7 @@
 Tanggal: 6 Desember 2026
 Repo: `C:\Users\danis\Documents\PPKBP\WEBSITE` (branch `main`, belum di-push)
 Baseline: commit `d8027b7` (redesign editorial, sudah di produksi)
-Hasil: 10 commit perbaikan, 183 test lulus
+Hasil: 12 commit perbaikan, 187 test lulus (sumber kebenaran: `git log d8027b7..HEAD`)
 
 ## Ringkasan
 
@@ -24,6 +24,8 @@ perbaikan untuk sesi, store, dialog chat, header, dan test route yang belum ada.
 | verifikasi | `e1cd3ca` | Hint kata sandi register disamakan dengan minimum 8 |
 | verifikasi | `1af5937` | Sesi tahan DB error, store fail-closed, UX dialog chat |
 | verifikasi | `215c0e7` | Test notifications/register/assessment/analytics/IDOR + HIGH-04 |
+| verifikasi | `754de1f` | Laporan audit diperbarui |
+| verifikasi | `7d2fdcc` | Filter klaim kosong fail-closed + test session/HIGH-04 route |
 
 ## Tabel temuan → status
 
@@ -31,6 +33,7 @@ perbaikan untuk sesi, store, dialog chat, header, dan test route yang belum ada.
 |---|---|---|---|
 | 1.x — validasi & integritas data inovasi/klaim/register | SELESAI | `src/lib/validation.ts`, `src/server/store.ts`, `src/app/api/innovations/route.ts` | `validation.test.ts`, `store.test.ts` |
 | 2.x — scope otorisasi dashboard, sesi, penanganan role | SELESAI | `src/app/dashboard/page.tsx`, `src/lib/access.ts`, `src/auth.ts`, `src/lib/auth-policy.ts` | `auth-policy.test.ts`, `store.test.ts` |
+| 2.x lanjutan — filter klaim kosong | SELESAI | `src/server/store.ts` (`listClaims` fail-closed untuk `""`), `src/app/admin/claims/page.tsx` | `store.test.ts` |
 | 3.1 — optimistic locking transisi status | SELESAI | `src/server/store.ts` (`updateMany` + cek `count`, cek ulang di memori) | `store-db.test.ts` |
 | 3.2 — klaim ganda saat request bersamaan | SELESAI | `src/lib/claims.ts`, `src/server/store.ts` | `claims.test.ts`, `store-db.test.ts` |
 | 3.3 — audit/notify non-fatal & log aman | SELESAI | `src/lib/errors.ts`, `src/server/store.ts` | `errors.test.ts` |
@@ -58,7 +61,7 @@ perbaikan untuk sesi, store, dialog chat, header, dan test route yang belum ada.
 | 6.5 — kontras warna di bawah AA | SELESAI | `src/app/globals.css`, `scripts/contrast-check.mjs`, `package.json` | `npm run check:contrast` (19 pasangan) |
 | 6.6 — CI, dependensi tak terpakai, versi `next-auth` | SELESAI | `.github/workflows/ci.yml`, `package.json`/lock | CI |
 | 6.7 — index Prisma untuk query berat | SELESAI | `prisma/schema.prisma`, `DATABASE.md` | `npx prisma validate` |
-| 7.x — test integrasi route, drift seed, docs | SELESAI | 8 route test, `scripts/generate-seed.mjs`, `API.md`, `README.md` | 183 test total |
+| 7.x — test integrasi route, drift seed, docs | SELESAI | 9 route test, `scripts/generate-seed.mjs`, `API.md`, `README.md` | 187 test total |
 
 Catatan: baris `1.x`, `2.x`, dan `7.x` merangkum temuan per fase karena brief
 memakai penomoran fase; item 3.x–6.x dilaporkan satu per satu.
@@ -133,8 +136,8 @@ Keputusan tambahan dari putaran verifikasi:
 
 ## Hasil verifikasi
 
-- **Test:** 71 (baseline) → 91 → 100 → 106 → 111 → 141 → 147 → 164 → 183,
-  27 file test.
+- **Test:** 71 (baseline) → 91 → 100 → 106 → 111 → 141 → 147 → 164 → 183 →
+  187, 28 file test.
 - Tiap fase: `npx tsc --noEmit` ✓, `npm run lint` ✓, `npm test` ✓.
 - Putaran akhir: `npm run build` ✓ (25 route), `npm run check:contrast` ✓
   (19/19), `npx prisma validate` ✓,
