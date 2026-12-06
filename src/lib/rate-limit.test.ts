@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clientIp, rateLimit, resetRateLimits } from "./rate-limit";
+import { clientIp, MAX_RATE_LIMIT_KEYS, rateLimit, rateLimitBucketCount, resetRateLimits } from "./rate-limit";
 
 beforeEach(() => resetRateLimits());
 
@@ -32,6 +32,23 @@ describe("rateLimit", () => {
     const start = 4_000_000;
     rateLimit("k", 1, 60_000, start);
     expect(rateLimit("k", 1, 60_000, start + 45_500).retryAfter).toBe(15);
+  });
+
+  it("membatasi jumlah key agar memori tidak tumbuh tanpa batas", () => {
+    const start = 5_000_000;
+    for (let i = 0; i < MAX_RATE_LIMIT_KEYS + 100; i++) {
+      rateLimit(`key-${i}`, 1, 60_000, start);
+    }
+    expect(rateLimitBucketCount()).toBeLessThanOrEqual(MAX_RATE_LIMIT_KEYS);
+    // Key terbaru tetap bisa dipakai.
+    expect(rateLimit(`key-${MAX_RATE_LIMIT_KEYS + 99}`, 1, 60_000, start).ok).toBe(false);
+  });
+
+  it("membuang bucket kedaluwarsa lebih awal saat prune berkala berjalan", () => {
+    const start = 6_000_000;
+    rateLimit("lama", 1, 10_000, start);
+    expect(rateLimit("lama", 1, 10_000, start + 120_000).ok).toBe(true);
+    expect(rateLimitBucketCount()).toBe(1);
   });
 });
 

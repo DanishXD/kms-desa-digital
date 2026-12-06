@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { AppError, publicError } from "@/lib/errors";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { calculateScore } from "@/lib/scoring";
+import { answersCoverAllQuestions, calculateScore } from "@/lib/scoring";
 import { assessmentSubmitSchema } from "@/lib/validation";
 import { getVillage, listQuestions, saveAssessment } from "@/server/store";
 import type { SessionUser } from "@/server/store";
@@ -21,6 +21,9 @@ export async function POST(req: Request) {
     const parsed = assessmentSubmitSchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: "Jawaban belum lengkap." }, { status: 400 });
     const questions = await listQuestions();
+    if (!answersCoverAllQuestions(parsed.data.answers, questions)) {
+      return NextResponse.json({ error: "Semua pertanyaan wajib dijawab." }, { status: 400 });
+    }
     const byId = new Map(questions.map((q) => [q.id, q]));
     const answers = parsed.data.answers.map((a) => {
       const q = byId.get(a.questionId);

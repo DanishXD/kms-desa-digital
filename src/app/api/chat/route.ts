@@ -27,6 +27,7 @@ const HISTORY_LIMIT = 6;
 const HISTORY_TEXT_MAX = 200;
 const CHAT_LIMIT = 30;
 const CHAT_WINDOW_MS = 60 * 1000;
+const MAX_BODY_BYTES = 20 * 1024;
 
 function fallback(
   role: ChatRole,
@@ -96,7 +97,16 @@ export async function POST(req: Request) {
   const sessionUserId = typeof sessionUser.id === "string" ? sessionUser.id : null;
 
   try {
-    const body = (await req.json()) as { message?: string; history?: HistoryItem[] };
+    const raw = await req.text();
+    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Permintaan terlalu besar." }, { status: 413 });
+    }
+    let body: { message?: string; history?: HistoryItem[] };
+    try {
+      body = JSON.parse(raw) as { message?: string; history?: HistoryItem[] };
+    } catch {
+      return NextResponse.json({ error: "Format permintaan tidak valid." }, { status: 400 });
+    }
     const msg = (body.message ?? "").trim().slice(0, MAX_MESSAGE);
     if (!msg) {
       return NextResponse.json(
@@ -124,7 +134,7 @@ export async function POST(req: Request) {
     // Agregasi/peringkat dijawab dari hitungan deterministik di server,
     // BUKAN dari LLM. Data diambil dengan batas 200 (seluruh katalog demo).
     const [ innov, villages, innovators, allClaims ] = await Promise.all([
-      listInnovations({ publishedOnly: false, perPage: 200 }),
+      listInnovations({ publishedOnly: false, perPage: 2000 }),
       listVillages(),
       listInnovators(),
       listClaims(),

@@ -3,15 +3,10 @@ import { auth } from "@/auth";
 import { canListAllInnovations } from "@/lib/access";
 import { publicError } from "@/lib/errors";
 import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
+import { parsePositiveInt } from "@/lib/query";
 import { innovationPatchSchema, innovationSchema } from "@/lib/validation";
 import { createInnovation, getInnovation, listInnovations, updateInnovation } from "@/server/store";
 import type { SessionUser } from "@/server/store";
-
-const positiveInt = (value: string | null, fallback: number) => {
-  if (value === null) return fallback;
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-};
 
 export async function GET(req: Request) {
   // Draf dan filter status hanya untuk ADMIN; pengunjung selalu melihat katalog tayang.
@@ -25,8 +20,8 @@ export async function GET(req: Request) {
     category: searchParams.get("category") ?? undefined,
     status: isAdmin ? searchParams.get("status") ?? undefined : undefined,
     sort: searchParams.get("sort") ?? undefined,
-    page: positiveInt(searchParams.get("page"), 1),
-    perPage: positiveInt(searchParams.get("perPage"), 9),
+    page: parsePositiveInt(searchParams.get("page"), 1, 10_000),
+    perPage: parsePositiveInt(searchParams.get("perPage"), 9, 48),
     publishedOnly: !all,
   });
   return NextResponse.json(data);

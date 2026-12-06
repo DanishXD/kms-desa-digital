@@ -19,6 +19,19 @@ const ADVICE: Record<string, string> = {
   Ekonomi: "Dorong 1-2 produk BUMDes/UMKM masuk katalog online sebelum adopsi lanjutan.",
 };
 
+/**
+ * Assessment hanya bermakna bila SEMUA pertanyaan dijawab. Tanpa pemeriksaan
+ * ini, menjawab satu pertanyaan bernilai tinggi bisa menghasilkan skor 100.
+ */
+export function answersCoverAllQuestions(
+  answers: { questionId: string }[],
+  questions: { id: string }[],
+): boolean {
+  if (questions.length === 0) return false;
+  const answered = new Set(answers.map((a) => a.questionId));
+  return questions.every((q) => answered.has(q.id));
+}
+
 export function calculateScore(
   answers: { questionId: string; category: string; value: number; weight: number }[],
 ): ScoredResult {

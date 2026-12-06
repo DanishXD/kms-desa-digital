@@ -6,12 +6,15 @@ import {
   getInnovator,
   getVillage,
   listClaimsForUser,
+  listInnovations,
   listInnovators,
   listVillages,
   mapDbInnovation,
+  moderateClaim,
   registerUser,
   resetMemoryForTests,
   updateInnovation,
+  verifyCredentials,
 } from "./store";
 import type { SessionUser } from "./store";
 
@@ -143,6 +146,61 @@ describe("registerUser", () => {
     const user = await registerUser("Warga Baru", "  Warga.Baru@Desa.ID ", "rahasia123", "VILLAGE");
     expect(user.email).toBe("warga.baru@desa.id");
     await expect(registerUser("Warga Baru", "warga.baru@desa.id", "rahasia123", "VILLAGE")).rejects.toThrow("Email sudah terdaftar.");
+  });
+});
+
+describe("adopsi (APPROVED, distinct desa)", () => {
+  it("klaim PENDING tidak menambah angka adopsi inovasi", async () => {
+    const before = (await getInnovation("i_seed_0"))!.claimCount;
+    await createClaim(sembalun, "i_seed_0", "Kami ingin memasang irigasi di sawah kelompok tani.");
+    expect((await getInnovation("i_seed_0"))!.claimCount).toBe(before);
+  });
+
+  it("angka adopsi naik setelah klaim disetujui", async () => {
+    const before = (await getInnovation("i_seed_0"))!.claimCount;
+    const id = await createClaim(sembalun, "i_seed_0", "Kami ingin memasang irigasi di sawah kelompok tani.");
+    await moderateClaim(admin, id, "REVIEWING");
+    await moderateClaim(admin, id, "APPROVED");
+    expect((await getInnovation("i_seed_0"))!.claimCount).toBe(before + 1);
+  });
+
+  it("angka adopsi desa menghitung inovasi unik yang APPROVED", async () => {
+    const petirBefore = (await getVillage("v_seed_0"))!.claimCount;
+    expect(petirBefore).toBeGreaterThan(0);
+    const pending = (await getVillage("v_seed_0"))!.claims.filter((c) => c.status !== "APPROVED").length;
+    expect(petirBefore).toBe((await getVillage("v_seed_0"))!.claims.length - pending);
+    const list = await listVillages();
+    expect(list.find((v) => v.id === "v_seed_0")?.claimCount).toBe(petirBefore);
+  });
+});
+
+describe("listInnovations", () => {
+  it("mencari juga lewat nama inovator dan kategori seperti backend DB", async () => {
+    const byInnovator = await listInnovations({ q: "Ahmad Hidayat", publishedOnly: true });
+    expect(byInnovator.items.length).toBeGreaterThan(0);
+    const byCategory = await listInnovations({ q: "Smart Farming", publishedOnly: true });
+    expect(byCategory.items.length).toBeGreaterThan(0);
+  });
+
+  it("mengabaikan nomor halaman yang tidak valid", async () => {
+    const page = await listInnovations({ page: Number("abc"), publishedOnly: true });
+    expect(page.page).toBe(1);
+    const zero = await listInnovations({ page: 0, publishedOnly: true });
+    expect(zero.page).toBe(1);
+  });
+
+  it("urutan stabil dengan tie-breaker id saat tanggal sama", async () => {
+    const a = await listInnovations({ sort: "title", publishedOnly: true, perPage: 200 });
+    const b = await listInnovations({ sort: "title", publishedOnly: true, perPage: 200 });
+    expect(a.items.map((i) => i.id)).toEqual(b.items.map((i) => i.id));
+  });
+});
+
+describe("verifyCredentials", () => {
+  it("menerima kredensial benar dan menolak yang salah", async () => {
+    expect(await verifyCredentials("desa@petir.id", "desa123")).toMatchObject({ role: "VILLAGE" });
+    expect(await verifyCredentials("desa@petir.id", "salah")).toBeNull();
+    expect(await verifyCredentials("tidak-ada@desa.id", "apa-saja")).toBeNull();
   });
 });
 

@@ -6,10 +6,17 @@ import { ASSESSMENT_QUESTIONS, CATEGORIES, CLAIMS, INNOVATIONS, INNOVATORS, USER
 import { claimFilterFor } from "@/lib/access";
 import { duplicateClaimToRemove } from "@/lib/claims";
 import { AppError, isInconsistentQueryResult, isPrismaError, logError } from "@/lib/errors";
+import { parsePositiveInt } from "@/lib/query";
 import { canTransitionClaim, canTransitionInnovation } from "@/lib/scoring";
 import { isObjectId, slugify } from "@/lib/utils";
 
 const normalizeEmail = (email: string) => String(email ?? "").trim().toLowerCase();
+
+/**
+ * Hash tiruan berbiaya sama dengan seed (cost 10). Dipakai verifyCredentials
+ * untuk menyamakan waktu respons saat email tidak terdaftar.
+ */
+const DUMMY_PASSWORD_HASH = "$2b$10$K/ahDQmVLtvf8Wdt0Imy7O1qRqPMCBNPavALf7V45SOltVnvQUmqm";
 
 export interface SessionUser { id: string; email: string; name: string; role: "INNOVATOR" | "VILLAGE" | "ADMIN" | "KEMENTERIAN"; innovatorId?: string; villageId?: string; }
 export interface InnovationFull {
@@ -28,8 +35,22 @@ export interface ClaimFull {
 const uid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`;
 const now = () => new Date().toISOString();
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+
+/**
+ * "Adopsi" = klaim APPROVED. Satu inovasi dihitung sekali per desa, jadi dua
+ * pengajuan dari desa yang sama tidak menaikkan angka.
+ */
+function countAdoptedVillages(claims: { villageId: string; status: string }[]): number {
+  return new Set(claims.filter((c) => c.status === "APPROVED").map((c) => c.villageId)).size;
+}
+/** Sisi desa: jumlah inovasi unik yang sudah diadopsi (APPROVED). */
+function countAdoptedInnovations(claims: { innovationId: string; status: string }[]): number {
+  return new Set(claims.filter((c) => c.status === "APPROVED").map((c) => c.innovationId)).size;
+}
+
 const DEFAULT_PER_PAGE = 9;
-const MAX_PER_PAGE = 200;
+// Korpus RAG boleh memuat sampai 2000 inovasi; route publik membatasi sendiri.
+const MAX_PER_PAGE = 2000;
 
 // ---------- in-memory build dari seed ----------
 interface MemUser extends SessionUser { passwordHash: string; }
@@ -147,8 +168,10 @@ export async function findUserById(id: string): Promise<SessionUser | null> {
 }
 export async function verifyCredentials(email: string, password: string) {
   const u = await findUserByEmail(email);
-  if (!u?.passwordHash) return null;
-  if (!(await bcrypt.compare(password, u.passwordHash))) return null;
+  // Selalu jalankan bcrypt, termasuk saat email tidak ada, agar waktu respons
+  // tidak membedakan "email terdaftar" dari "tidak terdaftar".
+  const ok = await bcrypt.compare(password, u?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!u?.passwordHash || !ok) return null;
   const { passwordHash, ...safe } = u;
   void passwordHash;
   return safe as SessionUser;
@@ -211,7 +234,7 @@ function toFull(i: Mem["innovations"][number]): InnovationFull {
     categorySlug: cat?.slug ?? "",
     innovatorName: inv?.name ?? "Tanpa inovator",
     innovatorOrg: inv?.organization ?? "",
-    claimCount: mem.claims.filter((c) => c.innovationId === i.id && c.status !== "CANCELLED").length,
+    claimCount: countAdoptedVillages(mem.claims.filter((c) => c.innovationId === i.id)),
   };
 }
 
@@ -222,6 +245,7 @@ interface DbInnovationRow {
   technology: string | null; requirements: string | null; estimatedCost: string | null; impact: string | null;
   status: string; innovatorId: string; innovator?: { name: string; organization: string | null } | null;
   createdAt: Date; updatedAt: Date; publishedAt: Date | null;
+  claims?: { villageId: string }[];
   _count?: { claims: number };
 }
 /**
@@ -235,7 +259,8 @@ export function mapDbInnovation(i: DbInnovationRow): InnovationFull {
     problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "",
     technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "",
     status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator?.name ?? "Tanpa inovator", innovatorOrg: i.innovator?.organization ?? "",
-    createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count?.claims ?? 0,
+    createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(),
+    claimCount: i.claims ? new Set(i.claims.map((c) => c.villageId)).size : i._count?.claims ?? 0,
   };
 }
 export interface InnovationQuery { q?: string; category?: string; status?: string; mine?: string; sort?: string; page?: number; perPage?: number; publishedOnly?: boolean; }
@@ -247,13 +272,23 @@ export async function listInnovations(query: InnovationQuery = {}) {
     if (query.status) where.status = query.status;
     if (query.mine) where.innovatorId = query.mine;
     if (query.category) where.category = { slug: query.category };
-    if (query.q) where.OR = [{ title: { contains: query.q, mode: "insensitive" } }, { description: { contains: query.q, mode: "insensitive" } }, { shortDescription: { contains: query.q, mode: "insensitive" } }];
-    const orderBy = query.sort === "oldest" ? { createdAt: "asc" as const } : query.sort === "title" ? { title: "asc" as const } : { createdAt: "desc" as const };
-    const page = Math.max(1, query.page ?? 1);
-    const perPage = Math.min(MAX_PER_PAGE, Math.max(1, query.perPage ?? DEFAULT_PER_PAGE));
+    if (query.q) where.OR = [
+      { title: { contains: query.q, mode: "insensitive" } },
+      { description: { contains: query.q, mode: "insensitive" } },
+      { shortDescription: { contains: query.q, mode: "insensitive" } },
+      { innovator: { is: { name: { contains: query.q, mode: "insensitive" } } } },
+      { category: { is: { name: { contains: query.q, mode: "insensitive" } } } },
+    ];
+    const orderBy = query.sort === "oldest"
+      ? [{ createdAt: "asc" as const }, { id: "asc" as const }]
+      : query.sort === "title"
+        ? [{ title: "asc" as const }, { id: "asc" as const }]
+        : [{ createdAt: "desc" as const }, { id: "asc" as const }];
+    const page = parsePositiveInt(query.page, 1, 10_000);
+    const perPage = parsePositiveInt(query.perPage, DEFAULT_PER_PAGE, MAX_PER_PAGE);
     try {
       const [total, rows] = await Promise.all([
-        p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } }),
+        p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, claims: { where: { status: "APPROVED" }, select: { villageId: true } } } }),
       ]);
       return { items: rows.map(mapDbInnovation), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
     } catch (e) {
@@ -272,9 +307,16 @@ export async function listInnovations(query: InnovationQuery = {}) {
     const q = query.q.toLowerCase();
     items = items.filter((i) => `${i.title} ${i.description} ${i.shortDescription} ${i.innovatorName} ${i.categoryName}`.toLowerCase().includes(q));
   }
-  items.sort((a, b) => query.sort === "oldest" ? a.createdAt.localeCompare(b.createdAt) : query.sort === "title" ? a.title.localeCompare(b.title) : b.createdAt.localeCompare(a.createdAt));
-  const page = Math.max(1, query.page ?? 1);
-  const perPage = Math.min(MAX_PER_PAGE, Math.max(1, query.perPage ?? DEFAULT_PER_PAGE));
+  items.sort((a, b) => {
+    const byField = query.sort === "oldest"
+      ? a.createdAt.localeCompare(b.createdAt)
+      : query.sort === "title"
+        ? a.title.localeCompare(b.title)
+        : b.createdAt.localeCompare(a.createdAt);
+    return byField !== 0 ? byField : a.id.localeCompare(b.id);
+  });
+  const page = parsePositiveInt(query.page, 1, 10_000);
+  const perPage = parsePositiveInt(query.perPage, DEFAULT_PER_PAGE, MAX_PER_PAGE);
   const total = items.length;
   return { items: items.slice((page - 1) * perPage, page * perPage), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
 }
@@ -282,7 +324,7 @@ export async function getInnovation(slugOrId: string): Promise<InnovationFull | 
   const p = await prisma();
   if (p) {
     try {
-      const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } });
+      const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, claims: { where: { status: "APPROVED" }, select: { villageId: true } } } });
       return i ? mapDbInnovation(i) : null;
     } catch (e) {
       if (!isInconsistentQueryResult(e)) throw e;
@@ -373,11 +415,12 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
 export async function listVillages(q?: string) {
   const p = await prisma();
   if (p) {
-    const rows = await p.village.findMany({ where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { regency: { contains: q, mode: "insensitive" } }] } : undefined, orderBy: { name: "asc" }, include: { _count: { select: { claims: true } } } });
+    const rows = await p.village.findMany({ where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { regency: { contains: q, mode: "insensitive" } }, { province: { contains: q, mode: "insensitive" } }] } : undefined, orderBy: { name: "asc" }, include: { claims: { where: { status: "APPROVED" }, select: { innovationId: true } } } });
     return rows.map((v) => ({
       id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
       description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
-      digitalReadiness: v.digitalReadiness, image: v.image, claimCount: v._count.claims,
+      digitalReadiness: v.digitalReadiness, image: v.image,
+      claimCount: new Set(v.claims.map((c) => c.innovationId)).size,
       createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(),
     }));
   }
@@ -388,7 +431,7 @@ export async function listVillages(q?: string) {
       id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
       description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
       digitalReadiness: v.digitalReadiness, image: v.image,
-      claimCount: mem.claims.filter((c) => c.villageId === v.id).length,
+      claimCount: countAdoptedInnovations(mem.claims.filter((c) => c.villageId === v.id)),
     })));
 }
 export async function getVillage(id: string) {
@@ -401,7 +444,7 @@ export async function getVillage(id: string) {
       id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
       description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
       digitalReadiness: v.digitalReadiness, image: v.image,
-      claimCount: v.claims.length,
+      claimCount: countAdoptedInnovations(v.claims),
       createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(),
       claims: v.claims.map((c) => ({ id: c.id, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", status: c.status, submittedAt: c.submittedAt.toISOString() })),
     };
@@ -412,7 +455,7 @@ export async function getVillage(id: string) {
     id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
     description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
     digitalReadiness: v.digitalReadiness, image: v.image,
-    claimCount: mem.claims.filter((c) => c.villageId === v.id).length,
+    claimCount: countAdoptedInnovations(mem.claims.filter((c) => c.villageId === v.id)),
     claims: mem.claims.filter((c) => c.villageId === v.id).map((c) => ({ id: c.id, innovationTitle: c.innovationTitle, status: c.status, submittedAt: c.submittedAt })),
   });
 }

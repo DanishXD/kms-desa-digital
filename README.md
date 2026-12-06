@@ -50,8 +50,8 @@ npm install
 npm run dev              # http://localhost:3000  (langsung jalan tanpa DB = mode demo)
 ```
 
-Mode persisten: isi `DATABASE_URL` (Atlas), lalu `npm run db:push && npm run db:seed`.
-Reset data: `npm run db:reset`.
+Mode persisten: isi `DATABASE_URL` (Atlas), lalu `npm run db:push && npm run db:seed` dengan `SEED_CONFIRM=yes` (seed menghapus isi database target).
+Reset data: `SEED_CONFIRM=yes npm run db:reset`.
 
 ## Test & quality
 

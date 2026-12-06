@@ -82,11 +82,18 @@ const DOCUMENTS: KnowledgeNode[] = [
   },
 ];
 
-export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
+/** Batas korpus: 2000 inovasi + direktori + klaim. */
+const CORPUS_LIMIT = 2000;
+/** Cache 30 detik: data katalog berubah jarang, chatbot tidak perlu query DB tiap pesan. */
+const CACHE_TTL_MS = 30_000;
+let cache: { at: number; nodes: KnowledgeNode[] } | null = null;
+let inflight: Promise<KnowledgeNode[]> | null = null;
+
+async function loadKnowledgeNodes(): Promise<KnowledgeNode[]> {
   // Semua inovasi diambil agar pengajuan pada inovasi non-tayang tetap bisa
   // dipetakan ke inovator pemiliknya; node katalog tetap hanya yang PUBLISHED.
   const [allInnovations, villages, innovators, claims] = await Promise.all([
-    listInnovations({ publishedOnly: false, perPage: 200 }),
+    listInnovations({ publishedOnly: false, perPage: CORPUS_LIMIT }),
     listVillages(),
     listInnovators(),
     listClaims(),
@@ -169,4 +176,25 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
   });
 
   return [...innovationNodes, ...villageNodes, ...innovatorNodes, ...claimNodes, ...DOCUMENTS, ...EXTRA_DOCUMENTS];
+}
+
+export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
+  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.nodes;
+  if (!inflight) {
+    inflight = loadKnowledgeNodes()
+      .then((nodes) => {
+        cache = { at: Date.now(), nodes };
+        return nodes;
+      })
+      .finally(() => {
+        inflight = null;
+      });
+  }
+  return inflight;
+}
+
+/** Hanya untuk test: buang cache agar perubahan data langsung terlihat. */
+export function resetKnowledgeCacheForTests(): void {
+  cache = null;
+  inflight = null;
 }
