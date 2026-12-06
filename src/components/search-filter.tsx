@@ -1,29 +1,27 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { filterHref } from "@/lib/search";
 import { inputCls } from "./ui";
 
 function FilterInner({ categories }: { categories: { slug: string; name: string }[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const currentQ = params.get("q") ?? "";
+  const [q, setQ] = useState(currentQ);
 
   useEffect(() => {
+    // Tidak ada yang berubah → jangan navigasi (mencegah fetch RSC ganda).
+    if (q === currentQ) return;
     const t = setTimeout(() => {
-      const next = new URLSearchParams(params.toString());
-      if (q) next.set("q", q); else next.delete("q");
-      next.delete("page");
-      router.replace(`${pathname}?${next.toString()}`);
+      router.replace(filterHref(pathname, params, { q }));
     }, 400);
     return () => clearTimeout(t);
-  }, [q, pathname, router, params]);
+  }, [q, currentQ, pathname, router, params]);
 
   const set = (k: string, v: string) => {
-    const next = new URLSearchParams(params.toString());
-    if (v) next.set(k, v); else next.delete(k);
-    next.delete("page");
-    router.replace(`${pathname}?${next.toString()}`);
+    router.replace(filterHref(pathname, params, { [k]: v }));
   };
 
   return (

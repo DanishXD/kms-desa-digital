@@ -40,7 +40,7 @@ export default async function Home() {
             </p>
             <form action="/innovations" method="get" className="mt-8 flex max-w-xl items-center gap-3 border-b border-brand-500 pb-2 transition focus-within:border-accent-400">
               <IconSearch className="h-5 w-5 shrink-0 text-brand-300" />
-              <input name="q" placeholder="Cari irigasi, surat desa, kas…" className="w-full bg-transparent py-2 text-sm text-white outline-none placeholder:text-brand-400" aria-label="Cari inovasi" />
+              <input name="q" placeholder="Cari irigasi, surat desa, kas…" className="w-full bg-transparent py-2 text-sm text-white outline-none placeholder:text-brand-300" aria-label="Cari inovasi" />
               <button className="shrink-0 rounded-md bg-accent-400 px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-accent-500 active:translate-y-px">Cari</button>
             </form>
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs text-brand-200">

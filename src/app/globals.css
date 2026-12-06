@@ -4,15 +4,15 @@
   --color-brand-50: #f5f2eb;
   --color-brand-100: #e9e4d8;
   --color-brand-200: #d3ccba;
-  --color-brand-300: #ada48e;
-  --color-brand-400: #7d7663;
+  --color-brand-300: #8b826d;
+  --color-brand-400: #6f6857;
   --color-brand-500: #555a4e;
   --color-brand-600: #364038;
   --color-brand-700: #232c25;
   --color-brand-800: #172019;
   --color-brand-900: #0d1410;
   --color-accent-400: #d96a3a;
-  --color-accent-500: #b4522a;
+  --color-accent-500: #a84c24;
   --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-instrument), Georgia, serif;
 }

@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 import { Badge, btnPrimary, inputCls } from "@/components/ui";
-import { listQuestions } from "@/server/store";
 
-type Q = Awaited<ReturnType<typeof listQuestions>>[number];
+/** Bentuk pertanyaan dari API; type-only agar store server tidak masuk bundle client. */
+type Q = { id: string; category: string; text: string; weight: number; order: number };
 const LABELS = ["Belum ada", "Rencana", "Sebagian", "Baik", "Optimal"];
 
 export function AssessmentWizard({ questions, canSave }: { questions: Q[]; canSave: boolean }) {
@@ -35,7 +35,7 @@ export function AssessmentWizard({ questions, canSave }: { questions: Q[]; canSa
           </div>
         </fieldset>
       ))}
-      <button disabled={!done || loading} className={btnPrimary + " w-full md:w-auto"}
+      <button type="button" disabled={!done || loading} aria-busy={loading} className={btnPrimary + " w-full md:w-auto"}
         onClick={async () => {
           setLoading(true);
           setError("");
@@ -58,13 +58,13 @@ export function AssessmentWizard({ questions, canSave }: { questions: Q[]; canSa
       </button>
       {!done && <p className="text-xs text-gray-500">{Object.keys(answers).length}/{questions.length} pertanyaan terjawab.</p>}
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p className="font-semibold">Assessment belum selesai.</p>
           <p className="mt-1">{error}</p>
         </div>
       )}
       {result && (
-        <div className="rounded-3xl bg-brand-900 p-6 text-white">
+        <div role="status" aria-live="polite" className="rounded-3xl bg-brand-900 p-6 text-white">
           <p className="text-sm text-brand-100">Skor kesiapan digital</p>
           <p className="text-5xl font-extrabold">{result.totalScore}<span className="text-xl">/100</span></p>
           <p className="mt-2"><Badge status={result.level === "HIGH" ? "APPROVED" : result.level === "MEDIUM" ? "PENDING" : "REJECTED"} /> <span className="font-bold">{result.level}</span></p>

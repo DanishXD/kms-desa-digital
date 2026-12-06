@@ -64,8 +64,18 @@ export function SectionTitle({ title, desc, href, linkLabel }: { title: string; 
   );
 }
 
-export function Field({ label, children, error }: { label: string; children: React.ReactNode; error?: string }) {
+export function Pagination({ page, totalPages, href }: { page: number; totalPages: number; href: (p: number) => string }) {
+  if (totalPages <= 1) return null;
   return (
+    <nav className="flex items-center justify-center gap-2 text-sm" aria-label="Pagination">
+      {page > 1 && <Link href={href(page - 1)} className="rounded-lg border px-3 py-1.5 hover:bg-white">← Sebelumnya</Link>}
+      <span>Halaman {page} / {totalPages}</span>
+      {page < totalPages && <Link href={href(page + 1)} className="rounded-lg border px-3 py-1.5 hover:bg-white">Berikutnya →</Link>}
+    </nav>
+  );
+}
+
+export function Field({ label, children, error }: { label: string; children: React.ReactNode; error?: string }) {  return (
     <label className="block">
       <span className="mb-1 block text-sm font-semibold">{label}</span>
       {children}
@@ -74,6 +84,6 @@ export function Field({ label, children, error }: { label: string; children: Rea
   );
 }
 
-export const inputCls = "w-full rounded-md border border-brand-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand-700 focus:ring-2 focus:ring-brand-200 placeholder:text-brand-300";
+export const inputCls = "w-full rounded-md border border-brand-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand-700 focus:ring-2 focus:ring-brand-200 placeholder:text-brand-400";
 export const btnPrimary = "rounded-md bg-brand-900 px-4 py-2.5 text-sm font-semibold text-white transition duration-200 hover:bg-brand-700 active:translate-y-px disabled:opacity-50";
 export const btnGhost = "rounded-md border border-brand-300 px-4 py-2.5 text-sm font-semibold transition duration-200 hover:border-brand-500 hover:bg-brand-100 active:translate-y-px";

@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Read-only token: CI hanya perlu checkout dan membaca repo.
+permissions:
+  contents: read
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -19,7 +23,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
+      # Audit dependensi bersifat informasi: kerentanan di transitive dep tidak
+      # boleh memblokir PR, tetapi tetap terlihat di log.
+      - run: npm audit --audit-level=high
+        continue-on-error: true
       - run: npx tsc --noEmit
       - run: npm run lint
+      - run: npm run check:contrast
       - run: npm test
       - run: npm run build

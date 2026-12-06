@@ -46,10 +46,10 @@ export function ModerateButtons({ id, kind, current }: { id: string; kind: "inno
               <button disabled={loading} onClick={() => act("REJECTED")} className={btnGhost + " text-red-600"}>Tolak</button>
             </>
           )}
-          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan (opsional)" className="rounded-lg border px-2 py-1.5 text-xs" />
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan (opsional)" aria-label="Catatan moderator" className="rounded-lg border px-2 py-1.5 text-xs" />
         </>
       )}
-      {error && <span className="text-xs text-red-600">{error}</span>}
+      {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
     </div>
   );
 }
