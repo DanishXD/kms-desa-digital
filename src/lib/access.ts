@@ -15,9 +15,17 @@ export interface ClaimScope {
 /** Scope klaim berdasarkan peran. Peran tak dikenal tidak mendapat scope apa pun (nol baris). */
 export function claimFilterFor(user: Viewer): ClaimScope {
   if (user.role === "ADMIN") return { all: true };
-  if (user.role === "VILLAGE") return { all: false, villageId: user.villageId };
-  if (user.role === "INNOVATOR") return { all: false, innovatorId: user.innovatorId };
+  // Scope tanpa id tetap fail-closed: jangan pernah menjadi "semua baris".
+  if (user.role === "VILLAGE") return user.villageId ? { all: false, villageId: user.villageId } : { all: false };
+  if (user.role === "INNOVATOR") return user.innovatorId ? { all: false, innovatorId: user.innovatorId } : { all: false };
   return { all: false };
+}
+
+/** Peran yang dikenali aplikasi; peran lain tidak boleh masuk dashboard. */
+export const KNOWN_ROLES = ["ADMIN", "INNOVATOR", "VILLAGE", "KEMENTERIAN"] as const;
+export type KnownRole = (typeof KNOWN_ROLES)[number];
+export function isKnownRole(role: unknown): role is KnownRole {
+  return typeof role === "string" && (KNOWN_ROLES as readonly string[]).includes(role);
 }
 
 /** Hanya ADMIN yang boleh melihat seluruh katalog, termasuk draf. */

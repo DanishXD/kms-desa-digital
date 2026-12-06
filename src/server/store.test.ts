@@ -3,6 +3,7 @@ import {
   createClaim,
   createInnovation,
   getInnovation,
+  listClaimsForUser,
   mapDbInnovation,
   registerUser,
   resetMemoryForTests,
@@ -67,6 +68,24 @@ describe("createClaim", () => {
     const id = await createClaim(sembalun, "i_seed_0", "Kami ingin memasang irigasi di sawah kelompok tani.");
     expect(id).toMatch(/^cl_/);
     await expect(createClaim(sembalun, "i_seed_0", "Pengajuan kedua saat yang pertama masih aktif.")).rejects.toThrow("masih aktif");
+  });
+});
+
+describe("listClaimsForUser", () => {
+  it("mengembalikan nol baris untuk VILLAGE tanpa villageId", async () => {
+    const items = await listClaimsForUser({ id: "u_x", email: "x@x.id", name: "X", role: "VILLAGE" });
+    expect(items).toEqual([]);
+  });
+
+  it("mengembalikan nol baris untuk INNOVATOR tanpa innovatorId", async () => {
+    const items = await listClaimsForUser({ id: "u_x", email: "x@x.id", name: "X", role: "INNOVATOR" });
+    expect(items).toEqual([]);
+  });
+
+  it("membatasi VILLAGE ke klaim desanya sendiri", async () => {
+    const items = await listClaimsForUser(petir);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((c) => c.villageId === "v_seed_0")).toBe(true);
   });
 });
 

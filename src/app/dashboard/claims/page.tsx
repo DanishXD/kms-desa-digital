@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { DeleteClaimButton } from "@/components/actions";
 import { Badge, EmptyState } from "@/components/ui";
 import { auth } from "@/auth";
-import { listClaims } from "@/server/store";
+import { listClaimsForUser } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
 export default async function MyClaimsPage() {
@@ -10,7 +10,7 @@ export default async function MyClaimsPage() {
   if (!session?.user) redirect("/login?callbackUrl=/dashboard/claims");
   const user = session.user as unknown as SessionUser;
   if (user.role !== "VILLAGE") redirect("/dashboard");
-  const claims = await listClaims({ villageId: user.villageId });
+  const claims = await listClaimsForUser(user);
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-extrabold text-brand-900">Pengajuan Adopsi Saya</h1>

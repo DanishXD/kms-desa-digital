@@ -133,6 +133,17 @@ export async function findUserByEmail(email: string): Promise<(SessionUser & { p
   const u = mem.users.find((x) => normalizeEmail(x.email) === normalized);
   return u ? clone({ id: u.id, email: u.email, name: u.name, role: u.role, passwordHash: u.passwordHash, innovatorId: u.innovatorId, villageId: u.villageId }) : null;
 }
+export async function findUserById(id: string): Promise<SessionUser | null> {
+  const p = await prisma();
+  if (p) {
+    if (!isObjectId(id)) return null;
+    const u = await p.user.findUnique({ where: { id }, include: { innovator: true, villages: true } });
+    if (!u) return null;
+    return { id: u.id, email: u.email, name: u.name, role: u.role as SessionUser["role"], innovatorId: u.innovator?.id, villageId: u.villages[0]?.id };
+  }
+  const u = mem.users.find((x) => x.id === id);
+  return u ? clone({ id: u.id, email: u.email, name: u.name, role: u.role, innovatorId: u.innovatorId, villageId: u.villageId }) : null;
+}
 export async function verifyCredentials(email: string, password: string) {
   const u = await findUserByEmail(email);
   if (!u?.passwordHash) return null;
