@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { claimFilterFor } from "@/lib/access";
+import { logError } from "@/lib/errors";
+import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { aggregateAnswer } from "@/lib/aggregation";
 import { buildKnowledgeNodes } from "@/server/rag-source";
@@ -79,6 +81,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const limit = rateLimit(`chat:${clientIp(req)}`, CHAT_LIMIT, CHAT_WINDOW_MS);
   if (!limit.ok) {
     return NextResponse.json(
@@ -169,7 +172,8 @@ export async function POST(req: Request) {
     );
 
     return NextResponse.json(toJson(result, sessionUserId));
-  } catch {
+  } catch (e) {
+    logError("chat", e);
     return NextResponse.json(
       toJson(fallback(role, "not_found", "Terjadi gangguan saat mengakses basis pengetahuan. Coba lagi sebentar atau buka katalog /innovations."), sessionUserId),
       { status: 500 },

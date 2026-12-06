@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { canListAllInnovations } from "@/lib/access";
+import { publicError } from "@/lib/errors";
+import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { innovationPatchSchema, innovationSchema } from "@/lib/validation";
 import { createInnovation, getInnovation, listInnovations, updateInnovation } from "@/server/store";
 import type { SessionUser } from "@/server/store";
@@ -31,6 +33,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Silakan masuk dulu." }, { status: 401 });
   try {
@@ -39,11 +42,13 @@ export async function POST(req: Request) {
     const slug = await createInnovation(session.user as unknown as SessionUser, parsed.data);
     return NextResponse.json({ ok: true, slug });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
 export async function PATCH(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
@@ -57,6 +62,7 @@ export async function PATCH(req: Request) {
     await updateInnovation(session.user as unknown as SessionUser, item.id, content, status);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
   }
 }

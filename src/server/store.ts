@@ -374,10 +374,22 @@ export async function listVillages(q?: string) {
   const p = await prisma();
   if (p) {
     const rows = await p.village.findMany({ where: q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { regency: { contains: q, mode: "insensitive" } }] } : undefined, orderBy: { name: "asc" }, include: { _count: { select: { claims: true } } } });
-    return rows.map((v) => ({ ...v, claimCount: v._count.claims, createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString() }));
+    return rows.map((v) => ({
+      id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
+      description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
+      digitalReadiness: v.digitalReadiness, image: v.image, claimCount: v._count.claims,
+      createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(),
+    }));
   }
   const query = (q ?? "").toLowerCase();
-  return clone(mem.villages.filter((v) => !query || `${v.name} ${v.regency} ${v.province}`.toLowerCase().includes(query)).map((v) => ({ ...v, claimCount: mem.claims.filter((c) => c.villageId === v.id).length })));
+  return clone(mem.villages
+    .filter((v) => !query || `${v.name} ${v.regency} ${v.province}`.toLowerCase().includes(query))
+    .map((v) => ({
+      id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
+      description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
+      digitalReadiness: v.digitalReadiness, image: v.image,
+      claimCount: mem.claims.filter((c) => c.villageId === v.id).length,
+    })));
 }
 export async function getVillage(id: string) {
   const p = await prisma();
@@ -385,19 +397,39 @@ export async function getVillage(id: string) {
     if (!isObjectId(id)) return null;
     const v = await p.village.findUnique({ where: { id }, include: { claims: { include: { innovation: true } } } });
     if (!v) return null;
-    return { ...v, createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(), claims: v.claims.map((c) => ({ id: c.id, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", status: c.status, submittedAt: c.submittedAt.toISOString() })) };
+    return {
+      id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
+      description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
+      digitalReadiness: v.digitalReadiness, image: v.image,
+      claimCount: v.claims.length,
+      createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(),
+      claims: v.claims.map((c) => ({ id: c.id, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", status: c.status, submittedAt: c.submittedAt.toISOString() })),
+    };
   }
   const v = mem.villages.find((x) => x.id === id);
   if (!v) return null;
-  return clone({ ...v, claimCount: mem.claims.filter((c) => c.villageId === v.id).length, claims: mem.claims.filter((c) => c.villageId === v.id).map((c) => ({ id: c.id, innovationTitle: c.innovationTitle, status: c.status, submittedAt: c.submittedAt })) });
+  return clone({
+    id: v.id, name: v.name, province: v.province, regency: v.regency, district: v.district,
+    description: v.description, population: v.population, potential: v.potential, infrastructure: v.infrastructure,
+    digitalReadiness: v.digitalReadiness, image: v.image,
+    claimCount: mem.claims.filter((c) => c.villageId === v.id).length,
+    claims: mem.claims.filter((c) => c.villageId === v.id).map((c) => ({ id: c.id, innovationTitle: c.innovationTitle, status: c.status, submittedAt: c.submittedAt })),
+  });
 }
 export async function listInnovators() {
   const p = await prisma();
   if (p) {
     const rows = await p.innovator.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { innovations: { where: { status: "PUBLISHED" } } } } } });
-    return rows.map((r) => ({ ...r, innovationCount: r._count.innovations }));
+    return rows.map((r) => ({
+      id: r.id, name: r.name, organization: r.organization, bio: r.bio, location: r.location,
+      website: r.website, photo: r.photo, innovationCount: r._count.innovations,
+    }));
   }
-  return clone(mem.innovators.map((n) => ({ ...n, innovationCount: mem.innovations.filter((i) => i.innovatorId === n.id && i.status === "PUBLISHED").length })));
+  return clone(mem.innovators.map((n) => ({
+    id: n.id, name: n.name, organization: n.organization, bio: n.bio, location: n.location,
+    website: n.website, photo: n.photo,
+    innovationCount: mem.innovations.filter((i) => i.innovatorId === n.id && i.status === "PUBLISHED").length,
+  })));
 }
 export async function getInnovator(id: string) {
   const p = await prisma();
@@ -405,12 +437,22 @@ export async function getInnovator(id: string) {
     if (!isObjectId(id)) return null;
     const n = await p.innovator.findUnique({ where: { id }, include: { innovations: { where: { status: "PUBLISHED" }, include: { category: true } } } });
     if (!n) return null;
-    return { ...n, innovationCount: n.innovations.length, innovations: n.innovations.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, categoryName: i.category?.name ?? "Tanpa kategori" })) };
+    return {
+      id: n.id, name: n.name, organization: n.organization, bio: n.bio, location: n.location,
+      website: n.website, photo: n.photo,
+      innovationCount: n.innovations.length,
+      innovations: n.innovations.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, categoryName: i.category?.name ?? "Tanpa kategori" })),
+    };
   }
   const n = mem.innovators.find((x) => x.id === id);
   if (!n) return null;
   const pubs = mem.innovations.filter((i) => i.innovatorId === id && i.status === "PUBLISHED").map(toFull);
-  return clone({ ...n, innovationCount: pubs.length, innovations: pubs });
+  return clone({
+    id: n.id, name: n.name, organization: n.organization, bio: n.bio, location: n.location,
+    website: n.website, photo: n.photo,
+    innovationCount: pubs.length,
+    innovations: pubs,
+  });
 }
 export async function listCategories() {
   const p = await prisma();
@@ -550,7 +592,9 @@ export async function listClaimsForUser(user: SessionUser, filter: { status?: st
   const scope = claimFilterFor(user);
   if (scope.all) return listClaims({ status: filter.status, villageId: filter.villageId });
   if (!scope.villageId && !scope.innovatorId) return [];
-  return listClaims({ status: filter.status, villageId: scope.villageId, innovatorId: scope.innovatorId });
+  const items = await listClaims({ status: filter.status, villageId: scope.villageId, innovatorId: scope.innovatorId });
+  // Catatan moderator adalah internal: hanya ADMIN dan desa pemilik yang boleh.
+  return user.role === "INNOVATOR" ? items.map((c) => ({ ...c, notes: undefined })) : items;
 }
 export async function moderateClaim(user: SessionUser, id: string, action: "REVIEWING" | "APPROVED" | "REJECTED", notes?: string) {
   if (user.role !== "ADMIN") throw new AppError("Hanya ADMIN yang dapat memoderasi pengajuan.");

@@ -3,7 +3,11 @@ import {
   createClaim,
   createInnovation,
   getInnovation,
+  getInnovator,
+  getVillage,
   listClaimsForUser,
+  listInnovators,
+  listVillages,
   mapDbInnovation,
   registerUser,
   resetMemoryForTests,
@@ -86,6 +90,47 @@ describe("listClaimsForUser", () => {
     const items = await listClaimsForUser(petir);
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((c) => c.villageId === "v_seed_0")).toBe(true);
+  });
+
+  it("menyembunyikan catatan moderator dari INNOVATOR", async () => {
+    const items = await listClaimsForUser(ahmad);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((c) => c.notes === undefined)).toBe(true);
+  });
+
+  it("mempertahankan catatan moderator untuk ADMIN", async () => {
+    const items = await listClaimsForUser(admin);
+    expect(items.some((c) => typeof c.notes === "string" && c.notes.length > 0)).toBe(true);
+  });
+});
+
+describe("DTO publik", () => {
+  const privateKeys = ["userId", "phone", "latitude", "longitude", "passwordHash"];
+
+  it("listVillages tidak membocorkan pemilik akun atau koordinat", async () => {
+    const items = await listVillages();
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      for (const key of privateKeys) expect(item).not.toHaveProperty(key);
+    }
+  });
+
+  it("getVillage tidak membocorkan pemilik akun atau koordinat dan menghitung klaim", async () => {
+    const item = await getVillage("v_seed_0");
+    expect(item).not.toBeNull();
+    for (const key of privateKeys) expect(item).not.toHaveProperty(key);
+    expect(item?.claimCount).toBe(item?.claims.length);
+  });
+
+  it("listInnovators dan getInnovator tidak membocorkan userId/phone", async () => {
+    const items = await listInnovators();
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      for (const key of privateKeys) expect(item).not.toHaveProperty(key);
+    }
+    const one = await getInnovator("n_seed_0");
+    expect(one).not.toBeNull();
+    for (const key of privateKeys) expect(one).not.toHaveProperty(key);
   });
 });
 

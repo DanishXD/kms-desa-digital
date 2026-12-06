@@ -130,10 +130,17 @@ describe("retrieve", () => {
     expect(r.reply).toContain("belum didukung");
   });
 
-  it("menolak klaim untuk role tanpa izin sebelum menjawab", () => {
+  it("PUBLIC tidak mendapat sinyal keberadaan klaim (not_found, bukan needs_permission)", () => {
     const r = retrieve({ role: "PUBLIC" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
-    expect(r.status).toBe("needs_permission");
+    expect(r.status).toBe("not_found");
     expect(r.sources).toEqual([]);
+    expect(r.retrieval.byCollection?.claims).toBe(0);
+  });
+
+  it("KEMENTERIAN juga tidak mendapat sinyal detail klaim", () => {
+    const r = retrieve({ role: "KEMENTERIAN" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("not_found");
+    expect(r.retrieval.byCollection?.claims).toBe(0);
   });
 
   it("ADMIN mendapat jawaban klaim yang sama", () => {
@@ -165,9 +172,15 @@ describe("retrieve", () => {
 
   it("KEMENTERIAN hanya boleh agregat, bukan detail klaim", () => {
     const r = retrieve({ role: "KEMENTERIAN" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
+    expect(r.status).toBe("not_found");
+    expect(r.retrieval.byCollection?.claims).toBe(0);
+  });
+
+  it("VILLAGE desa lain ditolak dan hitungan hanya memuat node yang boleh dilihat", () => {
+    const r = retrieve({ role: "VILLAGE", villageId: "v_sembalun", villageName: "Desa Sembalun" }, "pengajuan adopsi Desa Petir IrigasiKu", nodes);
     expect(r.status).toBe("needs_permission");
-    expect(r.reply).toContain("agregat");
-    expect(r.scopeNote).toContain("KEMENTERIAN");
+    expect(r.retrieval.scanned).toBe(nodes.filter((n) => n.sensitivity === "public").length);
+    expect(r.retrieval.byCollection?.claims).toBe(0);
   });
 
   it("meminta klarifikasi untuk input kosong", () => {
@@ -175,11 +188,12 @@ describe("retrieve", () => {
     expect(r.status).toBe("needs_clarification");
   });
 
-  it("menyertakan metadata retrieval untuk audit", () => {
+  it("menyertakan metadata retrieval yang hanya menghitung node terlihat", () => {
     const r = retrieve({ role: "PUBLIC" }, "irigasi hemat air", nodes);
     expect(r.retrieval.mode).toBe("lexical-tfidf");
     expect(r.retrieval.threshold).toBe(0.6);
     expect(r.retrieval.topK).toBe(3);
-    expect(r.retrieval.scanned).toBe(nodes.length);
+    expect(r.retrieval.scanned).toBe(nodes.filter((n) => n.sensitivity === "public").length);
+    expect(r.retrieval.byCollection?.claims).toBe(0);
   });
 });

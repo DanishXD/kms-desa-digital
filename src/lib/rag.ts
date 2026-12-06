@@ -294,12 +294,16 @@ export function retrieve(
   };
   const msg = String(query ?? "").trim();
   const tokens = tokenize(msg);
+  // Hitung korpus yang boleh dilihat SEBELUM metadata/IDF dibentuk, supaya
+  // jumlah node terlarang tidak bocor lewat `scanned`/`byCollection`.
+  const allowed = nodes.filter((n) => canAccess(principal, n));
+  const denied = nodes.filter((n) => !canAccess(principal, n));
 
   if (!tokens.length || CLARIFY.test(msg.toLowerCase())) {
     return abstain(
       principal, "needs_clarification",
       "Pertanyaan belum cukup spesifik. Sebutkan desa atau inovasi yang dimaksud, misalnya “potensi Desa Petir” atau “manfaat IrigasiKu”.",
-      nodes, options,
+      allowed, options,
     );
   }
 
@@ -307,13 +311,11 @@ export function retrieve(
     return abstain(
       principal, "limited",
       "Pertanyaan agregasi/peringkat (rata-rata, total, ranking, perbandingan) belum didukung chatbot karena retrieval tidak menghitung angka secara deterministik. Saya tidak akan mengarang hitungan. Gunakan halaman katalog/dashboard atau hubungi admin untuk data resmi.",
-      nodes, options,
+      allowed, options,
     );
   }
 
-  const allowed = nodes.filter((n) => canAccess(principal, n));
-  const denied = nodes.filter((n) => !canAccess(principal, n));
-  const idf = buildIdf(nodes);
+  const idf = buildIdf(allowed);
   const ranked = allowed
     .map((node) => ({ node, score: scoreNode(tokens, idf, node) }))
     .filter((r) => r.score > 0)
@@ -340,19 +342,20 @@ export function retrieve(
       return abstain(
         principal, "out_of_scope",
         "Saya hanya membantu pencarian informasi KMS Desa Digital Indonesia (inovasi, desa, inovator, dan alur adopsi). Pertanyaan di luar cakupan itu belum bisa saya jawab.",
-        nodes, options,
+        allowed, options,
       );
     }
-    if (denied.length > 0 && deniedBest >= options.threshold) {
-      const reply = principal.role === "KEMENTERIAN"
-        ? "Saya menemukan pengajuan yang relevan, tetapi akun KEMENTERIAN hanya boleh melihat agregat, bukan detail per pengajuan. Coba tanyakan “jumlah pengajuan per status” untuk ringkasan."
-        : principal.role === "INNOVATOR"
-          ? "Pengajuan yang relevan hanya dapat dilihat oleh inovator pemilik inovasi tersebut. Akun Anda tidak memiliki akses ke pengajuan ini; hubungi admin KMS bila Anda merasa ini keliru."
-          : "Saya menemukan informasi yang relevan, tetapi datanya termasuk pengajuan/PII yang tidak dapat ditampilkan untuk role Anda. Akses dibatasi di server sebelum jawaban dibentuk. Masuk sebagai ADMIN, akun DESA pemilik pengajuan, atau INOVATOR pemilik inovasi untuk melihatnya.";
+    // PUBLIC/KEMENTERIAN tidak boleh mendapat sinyal "ada tapi tidak boleh":
+    // bagi mereka hasilnya sama dengan tidak ditemukan (anti-oracle).
+    const mayExplainPermission = principal.role === "VILLAGE" || principal.role === "INNOVATOR";
+    if (mayExplainPermission && denied.length > 0 && deniedBest >= options.threshold) {
+      const reply = principal.role === "INNOVATOR"
+        ? "Pengajuan yang relevan hanya dapat dilihat oleh inovator pemilik inovasi tersebut. Akun Anda tidak memiliki akses ke pengajuan ini; hubungi admin KMS bila Anda merasa ini keliru."
+        : "Saya menemukan informasi yang relevan, tetapi datanya termasuk pengajuan/PII yang tidak dapat ditampilkan untuk role Anda. Akses dibatasi di server sebelum jawaban dibentuk. Masuk sebagai ADMIN atau akun DESA pemilik pengajuan untuk melihatnya.";
       return abstain(
         principal, "needs_permission",
         reply,
-        nodes, options,
+        allowed, options,
         [],
         claimScopeNote(principal),
       );
@@ -362,7 +365,7 @@ export function retrieve(
       return abstain(
         principal, "limited",
         "Informasi yang ditemukan terbatas dan belum melewati ambang kepercayaan, jadi saya belum menyimpulkan jawaban. Berikut yang paling dekat; coba persempit pertanyaan atau buka katalog.",
-        nodes, options,
+        allowed, options,
         near.map((r) => toSource(r.node, r.score)),
         "Di bawah threshold 0,6 — sumber ditampilkan sebagai petunjuk, bukan jawaban final.",
       );
@@ -370,7 +373,7 @@ export function retrieve(
     return abstain(
       principal, "not_found",
       "Belum menemukan sumber yang cukup di basis pengetahuan KMS maupun dokumen pendukung. Coba kata kunci lain (mis. “irigasi”, “kas”, “wisata”, “surat”) atau buka katalog /innovations.",
-      nodes, options,
+      allowed, options,
     );
   }
 
@@ -405,8 +408,8 @@ export function retrieve(
       mode: "lexical-tfidf",
       threshold: options.threshold,
       topK: options.topK,
-      scanned: nodes.length,
-      byCollection: countByCollection(nodes),
+      scanned: allowed.length,
+      byCollection: countByCollection(allowed),
     },
   };
 }

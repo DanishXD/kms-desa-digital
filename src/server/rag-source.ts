@@ -150,13 +150,16 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
 
   const claimNodes: KnowledgeNode[] = claims.map((c) => {
     const innovation = innovationById.get(c.innovationId);
-    const text = ["pengajuan", "adopsi", c.innovationTitle, c.villageName, c.status, c.message, c.notes].filter(Boolean).join(" ");
+    // Catatan moderator bersifat internal: jangan pernah masuk korpus yang
+    // bisa dibaca role lain lewat chatbot. Detail tetap tersedia di halaman
+    // pengajuan untuk ADMIN dan desa pemilik.
+    const text = ["pengajuan", "adopsi", c.innovationTitle, c.villageName, c.status, c.message].filter(Boolean).join(" ");
     return {
       id: `claim:${c.id}`,
       collection: "claims",
       title: `${c.villageName} → ${c.innovationTitle}`,
       text,
-      answer: `Status: ${c.status}${c.notes ? ` — ${c.notes}` : ""}`,
+      answer: `Status: ${c.status}`,
       href: "/dashboard/claims",
       sensitivity: "claim",
       villageId: c.villageId,

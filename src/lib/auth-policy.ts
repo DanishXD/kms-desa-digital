@@ -17,3 +17,13 @@ export function isAllowedAuthProvider(provider: unknown): boolean {
 export function shouldRefreshSessionUser(checkedAt: unknown, now = Date.now()): boolean {
   return typeof checkedAt !== "number" || !Number.isFinite(checkedAt) || now - checkedAt >= ROLE_REFRESH_MS;
 }
+
+/**
+ * Hanya izinkan path internal. Menolak `https://…`, `//host`, dan backslash
+ * yang bisa dinormalisasi browser menjadi host lain.
+ */
+export function safeCallback(value: string | null | undefined, fallback = "/dashboard"): string {
+  if (!value || !value.startsWith("/")) return fallback;
+  if (value.includes("\\") || value.startsWith("//")) return fallback;
+  return value;
+}

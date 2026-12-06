@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { claimSchema } from "@/lib/validation";
+import { publicError } from "@/lib/errors";
+import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
+import { claimActionSchema, claimSchema } from "@/lib/validation";
 import { cancelClaim, createClaim, listClaimsForUser, moderateClaim } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
@@ -19,6 +21,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Silakan masuk dulu." }, { status: 401 });
   try {
@@ -27,20 +30,25 @@ export async function POST(req: Request) {
     const id = await createClaim(toUser(session.user), parsed.data.innovationId, parsed.data.message);
     return NextResponse.json({ ok: true, id });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
 export async function PATCH(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
-    const { id, action, notes } = await req.json() as { id: string; action: "REVIEWING" | "APPROVED" | "REJECTED" | "CANCELLED"; notes?: string };
+    const parsed = claimActionSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Aksi tidak valid." }, { status: 400 });
     const user = toUser(session.user);
+    const { id, action, notes } = parsed.data;
     if (action === "CANCELLED") await cancelClaim(user, id);
     else await moderateClaim(user, id, action, notes);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
   }
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { AppError, publicError } from "@/lib/errors";
+import { CROSS_ORIGIN_MESSAGE, isSameOrigin } from "@/lib/origin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { calculateScore } from "@/lib/scoring";
 import { assessmentSubmitSchema } from "@/lib/validation";
@@ -7,6 +9,7 @@ import { getVillage, listQuestions, saveAssessment } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
 export async function POST(req: Request) {
+  if (!isSameOrigin(req.headers)) return NextResponse.json({ error: CROSS_ORIGIN_MESSAGE }, { status: 403 });
   const limit = rateLimit(`assessment:${clientIp(req)}`, 10, 60 * 1000);
   if (!limit.ok) {
     return NextResponse.json(
@@ -21,7 +24,7 @@ export async function POST(req: Request) {
     const byId = new Map(questions.map((q) => [q.id, q]));
     const answers = parsed.data.answers.map((a) => {
       const q = byId.get(a.questionId);
-      if (!q) throw new Error("Pertanyaan tidak dikenal.");
+      if (!q) throw new AppError("Pertanyaan tidak dikenal.");
       return { questionId: a.questionId, category: q.category, value: a.value, weight: q.weight };
     });
     const scored = calculateScore(answers);
@@ -48,7 +51,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ ...scored, saved, assessmentId });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal menghitung." }, { status: 400 });
+    const { message, status } = publicError(e);
+    return NextResponse.json({ error: message }, { status });
   }
 }
 
