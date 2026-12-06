@@ -42,4 +42,24 @@ describe("innovationPatchSchema", () => {
       expect(parsed.data).not.toHaveProperty("slug");
     }
   });
+
+  it("tidak mengisi field apa pun saat patch kosong", () => {
+    const parsed = innovationPatchSchema.parse({});
+    expect(parsed).toEqual({});
+  });
+
+  it("menolak deskripsi di atas 5000 karakter", () => {
+    expect(innovationPatchSchema.safeParse({ description: "a".repeat(5001) }).success).toBe(false);
+    expect(innovationPatchSchema.safeParse({ description: "a".repeat(5000) }).success).toBe(true);
+  });
+
+  it("menolak field teks lain di atas 2000 karakter", () => {
+    expect(innovationPatchSchema.safeParse({ problem: "a".repeat(2001) }).success).toBe(false);
+    expect(innovationPatchSchema.safeParse({ problem: "a".repeat(2000) }).success).toBe(true);
+  });
+
+  it("memvalidasi status dengan enum", () => {
+    expect(innovationPatchSchema.safeParse({ status: "PUBLISHED" }).success).toBe(true);
+    expect(innovationPatchSchema.safeParse({ status: "HACKED" }).success).toBe(false);
+  });
 });

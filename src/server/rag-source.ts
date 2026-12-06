@@ -98,9 +98,9 @@ export async function buildKnowledgeNodes(): Promise<KnowledgeNode[]> {
   const innovationById = new Map(allInnovations.items.map((i) => [i.id, i]));
 
   const innovationNodes: KnowledgeNode[] = innovations.items.map((i) => {
-    const benefits = asText((i as Record<string, unknown>).benefits);
-    const technology = asText((i as Record<string, unknown>).technology);
-    const problem = asText((i as Record<string, unknown>).problem);
+    const benefits = asText(i.benefits);
+    const technology = asText(i.technology);
+    const problem = asText(i.problem);
     const text = [
       i.title, i.shortDescription, i.description, i.categoryName, i.innovatorName,
       benefits, technology, problem,

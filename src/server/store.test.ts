@@ -1,0 +1,109 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createClaim,
+  createInnovation,
+  getInnovation,
+  mapDbInnovation,
+  registerUser,
+  resetMemoryForTests,
+  updateInnovation,
+} from "./store";
+import type { SessionUser } from "./store";
+
+const admin: SessionUser = { id: "u_seed_0", email: "admin@digidesa.id", name: "Admin KMS", role: "ADMIN" };
+const ahmad: SessionUser = { id: "u_seed_1", email: "inovator@tani.id", name: "Ahmad Hidayat", role: "INNOVATOR", innovatorId: "n_seed_0" };
+const petir: SessionUser = { id: "u_seed_4", email: "desa@petir.id", name: "Perangkat Desa Petir", role: "VILLAGE", villageId: "v_seed_0" };
+const sembalun: SessionUser = { id: "u_seed_5", email: "desa@sembalun.id", name: "Perangkat Desa Sembalun", role: "VILLAGE", villageId: "v_seed_1" };
+
+beforeEach(() => resetMemoryForTests());
+
+describe("updateInnovation", () => {
+  it("menolak edit konten oleh INNOVATOR saat inovasi sudah PUBLISHED", async () => {
+    await expect(updateInnovation(ahmad, "i_seed_0", { title: "Judul diubah diam-diam" })).rejects.toThrow(/hanya dapat diubah/i);
+  });
+
+  it("mengizinkan edit konten oleh INNOVATOR saat inovasi masih DRAFT", async () => {
+    await updateInnovation(ahmad, "i_seed_13", { title: "Bank Sampah Poin Baru" });
+    const item = await getInnovation("i_seed_13");
+    expect(item?.title).toBe("Bank Sampah Poin Baru");
+  });
+
+  it("mengizinkan ADMIN mengedit inovasi berstatus apa pun", async () => {
+    await updateInnovation(admin, "i_seed_0", { impact: "Dampak diperbarui admin." });
+    const item = await getInnovation("i_seed_0");
+    expect(item?.impact).toBe("Dampak diperbarui admin.");
+  });
+
+  it("menolak kategori yang tidak ada", async () => {
+    await expect(updateInnovation(admin, "i_seed_0", { categoryId: "c_tidak_ada" })).rejects.toThrow("Kategori tidak ditemukan.");
+  });
+});
+
+describe("createInnovation", () => {
+  it("menolak kategori yang tidak ada", async () => {
+    await expect(createInnovation(ahmad, {
+      title: "Inovasi Uji Kategori",
+      shortDescription: "Deskripsi singkat untuk pengujian kategori.",
+      description: "Deskripsi lengkap yang cukup panjang untuk lolos validasi minimum.",
+      categoryId: "c_tidak_ada",
+    })).rejects.toThrow("Kategori tidak ditemukan.");
+  });
+});
+
+describe("createClaim", () => {
+  it("menolak inovasi yang belum PUBLISHED", async () => {
+    await expect(createClaim(sembalun, "i_seed_10", "Kami ingin mencoba inovasi ini di desa kami.")).rejects.toThrow("belum tersedia");
+  });
+
+  it("menolak klaim ulang bila desa sudah APPROVED", async () => {
+    await expect(createClaim(petir, "i_seed_0", "Kami ingin menambah unit irigasi tahun ini.")).rejects.toThrow("sudah mengadopsi");
+  });
+
+  it("menolak innovationId yang tidak ada", async () => {
+    await expect(createClaim(petir, "i_tidak_ada", "Kami ingin mencoba inovasi ini di desa kami.")).rejects.toThrow("tidak ditemukan");
+  });
+
+  it("menerima klaim pertama dan menolak klaim aktif kedua", async () => {
+    const id = await createClaim(sembalun, "i_seed_0", "Kami ingin memasang irigasi di sawah kelompok tani.");
+    expect(id).toMatch(/^cl_/);
+    await expect(createClaim(sembalun, "i_seed_0", "Pengajuan kedua saat yang pertama masih aktif.")).rejects.toThrow("masih aktif");
+  });
+});
+
+describe("registerUser", () => {
+  it("menolak email duplikat tanpa memandang huruf besar/kecil", async () => {
+    await expect(registerUser("Admin Lain", "  ADMIN@DIGIDESA.ID ", "rahasia123", "VILLAGE")).rejects.toThrow("Email sudah terdaftar.");
+  });
+
+  it("menyimpan email dalam bentuk ternormalisasi", async () => {
+    const user = await registerUser("Warga Baru", "  Warga.Baru@Desa.ID ", "rahasia123", "VILLAGE");
+    expect(user.email).toBe("warga.baru@desa.id");
+    await expect(registerUser("Warga Baru", "warga.baru@desa.id", "rahasia123", "VILLAGE")).rejects.toThrow("Email sudah terdaftar.");
+  });
+});
+
+describe("mapDbInnovation", () => {
+  it("memakai label netral saat relasi kategori/inovator yatim", () => {
+    const mapped = mapDbInnovation({
+      id: "i_1",
+      title: "Inovasi Yatim",
+      slug: "inovasi-yatim",
+      shortDescription: "Data relasi hilang.",
+      description: "Data relasi hilang tetapi halaman harus tetap tampil.",
+      categoryId: "c_hilang",
+      category: null,
+      problem: null, solution: null, benefits: null, implementation: null,
+      technology: null, requirements: null, estimatedCost: null, impact: null,
+      status: "PUBLISHED",
+      innovatorId: "n_hilang",
+      innovator: null,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
+      publishedAt: null,
+      _count: { claims: 2 },
+    });
+    expect(mapped.categoryName).toBe("Tanpa kategori");
+    expect(mapped.innovatorName).toBe("Tanpa inovator");
+    expect(mapped.claimCount).toBe(2);
+  });
+});

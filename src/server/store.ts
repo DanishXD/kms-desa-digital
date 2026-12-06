@@ -4,8 +4,11 @@
 import bcrypt from "bcryptjs";
 import { ASSESSMENT_QUESTIONS, CATEGORIES, CLAIMS, INNOVATIONS, INNOVATORS, USERS, VILLAGES } from "@/data/seed-data";
 import { claimFilterFor } from "@/lib/access";
+import { AppError, isInconsistentQueryResult, isPrismaError } from "@/lib/errors";
 import { canTransitionClaim, canTransitionInnovation } from "@/lib/scoring";
 import { isObjectId, slugify } from "@/lib/utils";
+
+const normalizeEmail = (email: string) => String(email ?? "").trim().toLowerCase();
 
 export interface SessionUser { id: string; email: string; name: string; role: "INNOVATOR" | "VILLAGE" | "ADMIN" | "KEMENTERIAN"; innovatorId?: string; villageId?: string; }
 export interface InnovationFull {
@@ -71,8 +74,14 @@ function buildMemory() {
   return { users, innovators, villages, categories, innovations, claims, questions, notifications: [] as { id: string; userId: string; type: string; title: string; body?: string; read: boolean; createdAt: string }[], audit: [] as { id: string; actorId?: string; action: string; entity: string; entityId?: string; createdAt: string }[], assessments: [] as { id: string; villageId?: string; villageName?: string; answers: { questionId: string; value: number }[]; score: number; level: string; recommendations: unknown; createdAt: string }[] };
 }
 type Mem = ReturnType<typeof buildMemory>;
-const mem: Mem = buildMemory();
+let mem: Mem = buildMemory();
 export const isDbMode = () => !!process.env.DATABASE_URL;
+
+/** Hanya untuk test: bangun ulang dataset memori agar test tidak saling bocor. */
+export function resetMemoryForTests(): void {
+  if (process.env.NODE_ENV !== "test") throw new Error("resetMemoryForTests hanya boleh dipakai di test.");
+  mem = buildMemory();
+}
 
 // Prisma lazy (client di-generate via `prisma generate`; aman bila belum ada → fallback memori)
 export async function prisma() {
@@ -84,33 +93,44 @@ export async function prisma() {
     return g.__prisma;
   } catch { return null; }
 }
+// Efek samping (audit/notifikasi) tidak boleh membatalkan mutasi utama, tetapi
+// kegagalannya harus terlihat di log server — bukan ditelan diam-diam.
 async function notify(userId: string | undefined, type: string, title: string, body?: string) {
   if (!userId) return;
-  const p = await prisma();
-  if (p) {
-    await p.notification.create({ data: { userId, type, title, body } }).catch(() => null);
-    return;
+  try {
+    const p = await prisma();
+    if (p) {
+      await p.notification.create({ data: { userId, type, title, body } });
+      return;
+    }
+    mem.notifications.unshift({ id: uid("nt"), userId, type, title, body, read: false, createdAt: now() });
+  } catch (e) {
+    console.error("[notify] gagal mengirim notifikasi:", e instanceof Error ? e.message : e);
   }
-  mem.notifications.unshift({ id: uid("nt"), userId, type, title, body, read: false, createdAt: now() });
 }
 async function audit(actorId: string | undefined, action: string, entity: string, entityId?: string) {
-  const p = await prisma();
-  if (p) {
-    await p.auditLog.create({ data: { actorId: actorId ?? null, action, entity, entityId } }).catch(() => null);
-    return;
+  try {
+    const p = await prisma();
+    if (p) {
+      await p.auditLog.create({ data: { actorId: actorId ?? null, action, entity, entityId } });
+      return;
+    }
+    mem.audit.unshift({ id: uid("au"), actorId, action, entity, entityId, createdAt: now() });
+  } catch (e) {
+    console.error("[audit] gagal menulis audit log:", e instanceof Error ? e.message : e);
   }
-  mem.audit.unshift({ id: uid("au"), actorId, action, entity, entityId, createdAt: now() });
 }
 
 // ---------- users / auth ----------
 export async function findUserByEmail(email: string): Promise<(SessionUser & { passwordHash?: string }) | null> {
+  const normalized = normalizeEmail(email);
   const p = await prisma();
   if (p) {
-    const u = await p.user.findUnique({ where: { email }, include: { innovator: true, villages: true } });
+    const u = await p.user.findUnique({ where: { email: normalized }, include: { innovator: true, villages: true } });
     if (!u) return null;
     return { id: u.id, email: u.email, name: u.name, role: u.role as SessionUser["role"], passwordHash: u.passwordHash ?? undefined, innovatorId: u.innovator?.id, villageId: u.villages[0]?.id };
   }
-  const u = mem.users.find((x) => x.email.toLowerCase() === email.toLowerCase());
+  const u = mem.users.find((x) => normalizeEmail(x.email) === normalized);
   return u ? clone({ id: u.id, email: u.email, name: u.name, role: u.role, passwordHash: u.passwordHash, innovatorId: u.innovatorId, villageId: u.villageId }) : null;
 }
 export async function verifyCredentials(email: string, password: string) {
@@ -122,39 +142,89 @@ export async function verifyCredentials(email: string, password: string) {
   return safe as SessionUser;
 }
 export async function registerUser(name: string, email: string, password: string, role: "INNOVATOR" | "VILLAGE"): Promise<SessionUser> {
-  if (await findUserByEmail(email)) throw new Error("Email sudah terdaftar.");
+  const normalized = normalizeEmail(email);
+  // Cek awal hanya untuk pesan cepat; keputusan akhir tetap dari unique index
+  // (P2002) agar dua pendaftaran bersamaan tidak menghasilkan akun ganda.
+  if (await findUserByEmail(normalized)) throw new AppError("Email sudah terdaftar.");
   const hash = await bcrypt.hash(password, 10);
   const p = await prisma();
   if (p) {
-    const u = await p.user.create({ data: { email, name, role: role as "INNOVATOR" | "VILLAGE", passwordHash: hash } });
-    await audit(u.id, "REGISTER", "User", u.id);
-    if (role === "INNOVATOR") {
-      const inv = await p.innovator.create({ data: { userId: u.id, name } });
-      return { id: u.id, email, name, role, innovatorId: inv.id };
+    let u;
+    try {
+      u = await p.user.create({ data: { email: normalized, name, role: role as "INNOVATOR" | "VILLAGE", passwordHash: hash } });
+    } catch (e) {
+      if (isPrismaError(e, "P2002")) throw new AppError("Email sudah terdaftar.");
+      throw e;
     }
-    const vil = await p.village.create({ data: { userId: u.id, name: `Desa ${name}`, province: "Jawa Barat", regency: "-", district: "-" } });
-    return { id: u.id, email, name, role, villageId: vil.id };
+    try {
+      let session: SessionUser;
+      if (role === "INNOVATOR") {
+        const inv = await p.innovator.create({ data: { userId: u.id, name } });
+        session = { id: u.id, email: normalized, name, role, innovatorId: inv.id };
+      } else {
+        const vil = await p.village.create({ data: { userId: u.id, name: `Desa ${name}`, province: "Jawa Barat", regency: "-", district: "-" } });
+        session = { id: u.id, email: normalized, name, role, villageId: vil.id };
+      }
+      await audit(u.id, "REGISTER", "User", u.id);
+      return session;
+    } catch (e) {
+      // Jangan tinggalkan akun tanpa profil bila pembuatan profil gagal.
+      await p.user.delete({ where: { id: u.id } }).catch(() => null);
+      throw e;
+    }
   }
+  if (mem.users.some((x) => normalizeEmail(x.email) === normalized)) throw new AppError("Email sudah terdaftar.");
   const id = uid("u");
-  mem.users.push({ id, email, name, role, passwordHash: hash });
+  mem.users.push({ id, email: normalized, name, role, passwordHash: hash });
   await audit(id, "REGISTER", "User", id);
   if (role === "INNOVATOR") {
     const nid = uid("n");
     mem.innovators.push({ id: nid, userId: id, name, organization: "", bio: "", location: "", website: undefined, photo: undefined });
     mem.users.find((x) => x.id === id)!.innovatorId = nid;
-    return { id, email, name, role, innovatorId: nid };
+    return { id, email: normalized, name, role, innovatorId: nid };
   }
   const vid = uid("v");
   mem.villages.push({ id: vid, userId: id, name: `Desa ${name}`, province: "Jawa Barat", regency: "-", district: "-", description: "", population: 0, potential: [], infrastructure: [], digitalReadiness: "LOW", image: undefined, latitude: undefined, longitude: undefined, createdAt: now(), updatedAt: now() });
   mem.users.find((x) => x.id === id)!.villageId = vid;
-  return { id, email, name, role, villageId: vid };
+  return { id, email: normalized, name, role, villageId: vid };
 }
 
 // ---------- innovations ----------
 function toFull(i: Mem["innovations"][number]): InnovationFull {
-  const cat = mem.categories.find((c) => c.id === i.categoryId)!;
-  const inv = mem.innovators.find((n) => n.id === i.innovatorId)!;
-  return { ...clone(i), categoryName: cat.name, categorySlug: cat.slug, innovatorName: inv.name, innovatorOrg: inv.organization, claimCount: mem.claims.filter((c) => c.innovationId === i.id && c.status !== "CANCELLED").length };
+  const cat = mem.categories.find((c) => c.id === i.categoryId);
+  const inv = mem.innovators.find((n) => n.id === i.innovatorId);
+  return {
+    ...clone(i),
+    categoryName: cat?.name ?? "Tanpa kategori",
+    categorySlug: cat?.slug ?? "",
+    innovatorName: inv?.name ?? "Tanpa inovator",
+    innovatorOrg: inv?.organization ?? "",
+    claimCount: mem.claims.filter((c) => c.innovationId === i.id && c.status !== "CANCELLED").length,
+  };
+}
+
+interface DbInnovationRow {
+  id: string; title: string; slug: string; shortDescription: string; description: string;
+  categoryId: string; category?: { name: string; slug: string } | null;
+  problem: string | null; solution: string | null; benefits: string | null; implementation: string | null;
+  technology: string | null; requirements: string | null; estimatedCost: string | null; impact: string | null;
+  status: string; innovatorId: string; innovator?: { name: string; organization: string | null } | null;
+  createdAt: Date; updatedAt: Date; publishedAt: Date | null;
+  _count?: { claims: number };
+}
+/**
+ * Mapper Prisma → DTO. Relasi boleh hilang (data yatim): tampilkan label
+ * netral alih-alih melempar error ke halaman.
+ */
+export function mapDbInnovation(i: DbInnovationRow): InnovationFull {
+  return {
+    id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, description: i.description,
+    categoryId: i.categoryId, categoryName: i.category?.name ?? "Tanpa kategori", categorySlug: i.category?.slug ?? "",
+    problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "",
+    technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "",
+    status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator?.name ?? "Tanpa inovator", innovatorOrg: i.innovator?.organization ?? "",
+    createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count?.claims ?? 0,
+  };
 }
 export interface InnovationQuery { q?: string; category?: string; status?: string; mine?: string; sort?: string; page?: number; perPage?: number; publishedOnly?: boolean; }
 export async function listInnovations(query: InnovationQuery = {}) {
@@ -169,10 +239,17 @@ export async function listInnovations(query: InnovationQuery = {}) {
     const orderBy = query.sort === "oldest" ? { createdAt: "asc" as const } : query.sort === "title" ? { title: "asc" as const } : { createdAt: "desc" as const };
     const page = Math.max(1, query.page ?? 1);
     const perPage = Math.min(MAX_PER_PAGE, Math.max(1, query.perPage ?? DEFAULT_PER_PAGE));
-    const [total, rows] = await Promise.all([
-      p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } }),
-    ]);
-    return { items: rows.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, description: i.description, categoryId: i.categoryId, categoryName: i.category.name, categorySlug: i.category.slug, problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "", technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "", status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator.name, innovatorOrg: i.innovator.organization ?? "", createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count.claims })), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
+    try {
+      const [total, rows] = await Promise.all([
+        p.innovation.count({ where }), p.innovation.findMany({ where, orderBy, skip: (page - 1) * perPage, take: perPage, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } }),
+      ]);
+      return { items: rows.map(mapDbInnovation), total, page, perPage, totalPages: Math.max(1, Math.ceil(total / perPage)) };
+    } catch (e) {
+      // Indeks relasi rusak (data yatim) tidak boleh menjatuhkan katalog.
+      if (!isInconsistentQueryResult(e)) throw e;
+      console.error("[innovations] relasi yatim terdeteksi saat membaca katalog:", e instanceof Error ? e.message : e);
+      return { items: [], total: 0, page, perPage, totalPages: 1 };
+    }
   }
   let items = mem.innovations.map(toFull);
   if (query.publishedOnly) items = items.filter((i) => i.status === "PUBLISHED");
@@ -192,55 +269,78 @@ export async function listInnovations(query: InnovationQuery = {}) {
 export async function getInnovation(slugOrId: string): Promise<InnovationFull | null> {
   const p = await prisma();
   if (p) {
-    const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } });
-    if (!i) return null;
-    return { id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, description: i.description, categoryId: i.categoryId, categoryName: i.category.name, categorySlug: i.category.slug, problem: i.problem ?? "", solution: i.solution ?? "", benefits: i.benefits ?? "", implementation: i.implementation ?? "", technology: i.technology ?? "", requirements: i.requirements ?? "", estimatedCost: i.estimatedCost ?? "", impact: i.impact ?? "", status: i.status, innovatorId: i.innovatorId, innovatorName: i.innovator.name, innovatorOrg: i.innovator.organization ?? "", createdAt: i.createdAt.toISOString(), updatedAt: i.updatedAt.toISOString(), publishedAt: i.publishedAt?.toISOString(), claimCount: i._count.claims };
+    try {
+      const i = await p.innovation.findFirst({ where: isObjectId(slugOrId) ? { OR: [{ slug: slugOrId }, { id: slugOrId }] } : { slug: slugOrId }, include: { category: true, innovator: true, _count: { select: { claims: { where: { status: { not: "CANCELLED" } } } } } } });
+      return i ? mapDbInnovation(i) : null;
+    } catch (e) {
+      if (!isInconsistentQueryResult(e)) throw e;
+      console.error("[innovation] relasi yatim terdeteksi:", e instanceof Error ? e.message : e);
+      return null;
+    }
   }
   const i = mem.innovations.find((x) => x.slug === slugOrId || x.id === slugOrId);
   return i ? toFull(i) : null;
 }
 export async function createInnovation(user: SessionUser, input: { title: string; shortDescription: string; description: string; categoryId: string; problem?: string; solution?: string; benefits?: string; implementation?: string; technology?: string; requirements?: string; estimatedCost?: string; impact?: string }) {
-  if (user.role !== "INNOVATOR" || !user.innovatorId) throw new Error("Hanya INNOVATOR yang dapat membuat inovasi.");
+  if (user.role !== "INNOVATOR" || !user.innovatorId) throw new AppError("Hanya INNOVATOR yang dapat membuat inovasi.");
   const p = await prisma();
   const slugBase = slugify(input.title);
   if (p) {
+    if (!isObjectId(input.categoryId)) throw new AppError("Kategori tidak ditemukan.");
+    const category = await p.category.findUnique({ where: { id: input.categoryId } });
+    if (!category) throw new AppError("Kategori tidak ditemukan.");
     const created = await p.innovation.create({ data: { ...input, slug: `${slugBase}-${Date.now().toString(36)}`, status: "DRAFT", innovatorId: user.innovatorId } });
     await audit(user.id, "CREATE", "Innovation", created.slug);
     await notify(user.id, "innovation_submitted", "Draf inovasi dibuat", input.title);
     return created.slug;
   }
+  if (!mem.categories.some((c) => c.id === input.categoryId)) throw new AppError("Kategori tidak ditemukan.");
   const slug = `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
   mem.innovations.unshift({ id: uid("i"), slug, status: "DRAFT", innovatorId: user.innovatorId, image: undefined, createdAt: now(), updatedAt: now(), publishedAt: undefined, ...input } as Mem["innovations"][number]);
   await audit(user.id, "CREATE", "Innovation", slug);
   await notify(user.id, "innovation_submitted", "Draf inovasi dibuat", input.title);
   return slug;
 }
+const EDITABLE_STATUSES = new Set(["DRAFT", "REVISION_REQUIRED"]);
 export async function updateInnovation(user: SessionUser, id: string, input: Partial<Parameters<typeof createInnovation>[1]>, newStatus?: string) {
+  const touchesContent = Object.keys(input).length > 0;
   const p = await prisma();
   if (p) {
     const cur = await p.innovation.findUnique({ where: { id }, include: { innovator: true } });
-    if (!cur) throw new Error("Inovasi tidak ditemukan.");
-    const owner = cur.innovator.userId === user.id || user.role === "ADMIN";
-    if (!owner) throw new Error("Tidak berhak mengubah inovasi ini.");
-    if (newStatus && !canTransitionInnovation(cur.status, newStatus)) throw new Error(`Transisi ${cur.status} → ${newStatus} tidak diizinkan.`);
-    if (newStatus && user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new Error("Hanya ADMIN yang dapat mempublish/meninjau.");
+    if (!cur) throw new AppError("Inovasi tidak ditemukan.");
+    const owner = cur.innovator?.userId === user.id || user.role === "ADMIN";
+    if (!owner) throw new AppError("Tidak berhak mengubah inovasi ini.");
+    if (touchesContent && user.role !== "ADMIN" && !EDITABLE_STATUSES.has(cur.status) && newStatus !== "DRAFT") {
+      throw new AppError("Inovasi hanya dapat diubah saat berstatus Draf atau Revisi.");
+    }
+    if (input.categoryId) {
+      if (!isObjectId(input.categoryId)) throw new AppError("Kategori tidak ditemukan.");
+      const category = await p.category.findUnique({ where: { id: input.categoryId } });
+      if (!category) throw new AppError("Kategori tidak ditemukan.");
+    }
+    if (newStatus && !canTransitionInnovation(cur.status, newStatus)) throw new AppError(`Transisi ${cur.status} → ${newStatus} tidak diizinkan.`);
+    if (newStatus && user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
     const data: Record<string, unknown> = { ...input };
     if (newStatus) { data.status = newStatus; if (newStatus === "PUBLISHED") data.publishedAt = new Date(); }
     await p.innovation.update({ where: { id }, data });
-    if (newStatus) await notify(cur.innovator.userId, "innovation_status", `Status inovasi: ${newStatus}`, cur.title);
+    if (newStatus) await notify(cur.innovator?.userId, "innovation_status", `Status inovasi: ${newStatus}`, cur.title);
     await audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
     return;
   }
   const i = mem.innovations.find((x) => x.id === id);
-  if (!i) throw new Error("Inovasi tidak ditemukan.");
-  const innovator = mem.innovators.find((n) => n.id === i.innovatorId)!;
-  if (innovator.userId !== user.id && user.role !== "ADMIN") throw new Error("Tidak berhak mengubah inovasi ini.");
+  if (!i) throw new AppError("Inovasi tidak ditemukan.");
+  const innovator = mem.innovators.find((n) => n.id === i.innovatorId);
+  if (innovator?.userId !== user.id && user.role !== "ADMIN") throw new AppError("Tidak berhak mengubah inovasi ini.");
+  if (touchesContent && user.role !== "ADMIN" && !EDITABLE_STATUSES.has(i.status) && newStatus !== "DRAFT") {
+    throw new AppError("Inovasi hanya dapat diubah saat berstatus Draf atau Revisi.");
+  }
+  if (input.categoryId && !mem.categories.some((c) => c.id === input.categoryId)) throw new AppError("Kategori tidak ditemukan.");
   if (newStatus) {
-    if (!canTransitionInnovation(i.status, newStatus)) throw new Error(`Transisi ${i.status} → ${newStatus} tidak diizinkan.`);
-    if (user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new Error("Hanya ADMIN yang dapat mempublish/meninjau.");
+    if (!canTransitionInnovation(i.status, newStatus)) throw new AppError(`Transisi ${i.status} → ${newStatus} tidak diizinkan.`);
+    if (user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
     i.status = newStatus as Mem["innovations"][number]["status"];
     if (newStatus === "PUBLISHED") i.publishedAt = now();
-    const ownerUser = mem.users.find((u) => u.id === innovator.userId);
+    const ownerUser = mem.users.find((u) => u.id === innovator?.userId);
     notify(ownerUser?.id, "innovation_status", `Status inovasi: ${newStatus}`, i.title);
   }
   Object.assign(i, input, { updatedAt: now() });
@@ -263,7 +363,7 @@ export async function getVillage(id: string) {
     if (!isObjectId(id)) return null;
     const v = await p.village.findUnique({ where: { id }, include: { claims: { include: { innovation: true } } } });
     if (!v) return null;
-    return { ...v, createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(), claims: v.claims.map((c) => ({ id: c.id, innovationTitle: c.innovation.title, status: c.status, submittedAt: c.submittedAt.toISOString() })) };
+    return { ...v, createdAt: v.createdAt.toISOString(), updatedAt: v.updatedAt.toISOString(), claims: v.claims.map((c) => ({ id: c.id, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", status: c.status, submittedAt: c.submittedAt.toISOString() })) };
   }
   const v = mem.villages.find((x) => x.id === id);
   if (!v) return null;
@@ -283,7 +383,7 @@ export async function getInnovator(id: string) {
     if (!isObjectId(id)) return null;
     const n = await p.innovator.findUnique({ where: { id }, include: { innovations: { where: { status: "PUBLISHED" }, include: { category: true } } } });
     if (!n) return null;
-    return { ...n, innovationCount: n.innovations.length, innovations: n.innovations.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, categoryName: i.category.name })) };
+    return { ...n, innovationCount: n.innovations.length, innovations: n.innovations.map((i) => ({ id: i.id, title: i.title, slug: i.slug, shortDescription: i.shortDescription, categoryName: i.category?.name ?? "Tanpa kategori" })) };
   }
   const n = mem.innovators.find((x) => x.id === id);
   if (!n) return null;
@@ -345,27 +445,37 @@ export async function listAssessments(villageId?: string, limit = 10): Promise<A
 
 // ---------- claims ----------
 export async function createClaim(user: SessionUser, innovationId: string, message: string) {
-  if (user.role !== "VILLAGE" || !user.villageId) throw new Error("Hanya akun DESA yang dapat mengajukan adopsi.");
+  if (user.role !== "VILLAGE" || !user.villageId) throw new AppError("Hanya akun DESA yang dapat mengajukan adopsi.");
   const p = await prisma();
   if (p) {
+    if (!isObjectId(innovationId)) throw new AppError("Inovasi tidak ditemukan.");
+    const innovation = await p.innovation.findUnique({ where: { id: innovationId } });
+    if (!innovation) throw new AppError("Inovasi tidak ditemukan.");
+    if (innovation.status !== "PUBLISHED") throw new AppError("Inovasi belum tersedia untuk adopsi.");
+    const approved = await p.claim.findFirst({ where: { innovationId, villageId: user.villageId, status: "APPROVED" } });
+    if (approved) throw new AppError("Desa ini sudah mengadopsi inovasi tersebut.");
     const dup = await p.claim.findFirst({ where: { innovationId, villageId: user.villageId, status: { in: ["PENDING", "REVIEWING"] } } });
-    if (dup) throw new Error("Pengajuan untuk inovasi ini masih aktif.");
+    if (dup) throw new AppError("Pengajuan untuk inovasi ini masih aktif.");
     const c = await p.claim.create({ data: { innovationId, villageId: user.villageId, message } });
-    const [village, innovation, admins] = await Promise.all([
+    const [village, admins] = await Promise.all([
       p.village.findUnique({ where: { id: user.villageId } }),
-      p.innovation.findUnique({ where: { id: innovationId } }),
       p.user.findMany({ where: { role: "ADMIN" }, select: { id: true } }),
     ]);
     await audit(user.id, "CREATE", "Claim", c.id);
     for (const a of admins) {
-      await notify(a.id, "claim_submitted", "Pengajuan adopsi baru", `${village?.name ?? "Desa"} → ${innovation?.title ?? "Inovasi"}`);
+      await notify(a.id, "claim_submitted", "Pengajuan adopsi baru", `${village?.name ?? "Desa"} → ${innovation.title}`);
     }
     return c.id;
   }
+  const innovation = mem.innovations.find((i) => i.id === innovationId);
+  if (!innovation) throw new AppError("Inovasi tidak ditemukan.");
+  if (innovation.status !== "PUBLISHED") throw new AppError("Inovasi belum tersedia untuk adopsi.");
+  if (mem.claims.some((c) => c.innovationId === innovationId && c.villageId === user.villageId && c.status === "APPROVED")) {
+    throw new AppError("Desa ini sudah mengadopsi inovasi tersebut.");
+  }
   const dup = mem.claims.find((c) => c.innovationId === innovationId && c.villageId === user.villageId && ["PENDING", "REVIEWING"].includes(c.status));
-  if (dup) throw new Error("Pengajuan untuk inovasi ini masih aktif.");
+  if (dup) throw new AppError("Pengajuan untuk inovasi ini masih aktif.");
   const village = mem.villages.find((v) => v.id === user.villageId)!;
-  const innovation = mem.innovations.find((i) => i.id === innovationId)!;
   const id = uid("cl");
   mem.claims.unshift({ id, innovationId, innovationTitle: innovation.title, villageId: village.id, villageName: village.name, status: "PENDING", message, submittedAt: now() });
   await audit(user.id, "CREATE", "Claim", id);
@@ -378,16 +488,22 @@ export async function createClaim(user: SessionUser, innovationId: string, messa
 export async function listClaims(filter: { villageId?: string; status?: string; innovatorId?: string } = {}) {
   const p = await prisma();
   if (p) {
-    const rows = await p.claim.findMany({
-      where: {
-        ...(filter.villageId ? { villageId: filter.villageId } : {}),
-        ...(filter.status ? { status: filter.status as "PENDING" } : {}),
-        ...(filter.innovatorId ? { innovation: { is: { innovatorId: filter.innovatorId } } } : {}),
-      },
-      orderBy: { submittedAt: "desc" },
-      include: { innovation: true, village: true },
-    });
-    return rows.map((c) => ({ id: c.id, innovationId: c.innovationId, innovationTitle: c.innovation.title, villageId: c.villageId, villageName: c.village.name, status: c.status, message: c.message, notes: c.notes ?? undefined, submittedAt: c.submittedAt.toISOString(), reviewedAt: c.reviewedAt?.toISOString() }));
+    try {
+      const rows = await p.claim.findMany({
+        where: {
+          ...(filter.villageId ? { villageId: filter.villageId } : {}),
+          ...(filter.status ? { status: filter.status as "PENDING" } : {}),
+          ...(filter.innovatorId ? { innovation: { is: { innovatorId: filter.innovatorId } } } : {}),
+        },
+        orderBy: { submittedAt: "desc" },
+        include: { innovation: true, village: true },
+      });
+      return rows.map((c) => ({ id: c.id, innovationId: c.innovationId, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", villageId: c.villageId, villageName: c.village?.name ?? "Desa tidak ditemukan", status: c.status, message: c.message, notes: c.notes ?? undefined, submittedAt: c.submittedAt.toISOString(), reviewedAt: c.reviewedAt?.toISOString() }));
+    } catch (e) {
+      if (!isInconsistentQueryResult(e)) throw e;
+      console.error("[claims] relasi yatim terdeteksi saat membaca klaim:", e instanceof Error ? e.message : e);
+      return [];
+    }
   }
   let items = mem.claims.map(clone);
   if (filter.villageId) items = items.filter((c) => c.villageId === filter.villageId);
@@ -412,7 +528,7 @@ export async function moderateClaim(user: SessionUser, id: string, action: "REVI
     if (!canTransitionClaim(cur.status, action)) throw new Error(`Transisi ${cur.status} → ${action} tidak diizinkan.`);
     await p.claim.update({ where: { id }, data: { status: action, notes, reviewedById: user.id, reviewedAt: new Date() } });
     await audit(user.id, `CLAIM_${action}`, "Claim", id);
-    await notify(cur.village.userId ?? undefined, "claim_status", `Pengajuan ${action}`, cur.innovation.title);
+    await notify(cur.village?.userId ?? undefined, "claim_status", `Pengajuan ${action}`, cur.innovation?.title ?? "Inovasi");
     return;
   }
   const c = mem.claims.find((x) => x.id === id);
@@ -429,7 +545,7 @@ export async function cancelClaim(user: SessionUser, id: string) {
   if (p) {
     const cur = await p.claim.findUnique({ where: { id }, include: { village: true } });
     if (!cur) throw new Error("Claim tidak ditemukan.");
-    if (user.role !== "ADMIN" && cur.village.userId !== user.id) throw new Error("Tidak berhak membatalkan.");
+    if (user.role !== "ADMIN" && cur.village?.userId !== user.id) throw new AppError("Tidak berhak membatalkan.");
     if (!canTransitionClaim(cur.status, "CANCELLED")) throw new Error(`Transisi ${cur.status} → CANCELLED tidak diizinkan.`);
     await p.claim.update({ where: { id }, data: { status: "CANCELLED", reviewedAt: new Date() } });
     await audit(user.id, "CLAIM_CANCELLED", "Claim", id);

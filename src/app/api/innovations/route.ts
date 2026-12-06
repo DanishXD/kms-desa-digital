@@ -47,13 +47,14 @@ export async function PATCH(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
-    const body = await req.json() as { id?: string; status?: string };
+    const body = await req.json() as { id?: string };
     if (typeof body.id !== "string" || !body.id) return NextResponse.json({ error: "id wajib diisi." }, { status: 400 });
     const parsed = innovationPatchSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+    const { status, ...content } = parsed.data;
     const item = await getInnovation(body.id);
     if (!item) return NextResponse.json({ error: "Tidak ditemukan." }, { status: 404 });
-    await updateInnovation(session.user as unknown as SessionUser, item.id, parsed.data, body.status);
+    await updateInnovation(session.user as unknown as SessionUser, item.id, content, status);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Gagal." }, { status: 400 });
