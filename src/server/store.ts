@@ -336,7 +336,7 @@ export async function getInnovation(slugOrId: string): Promise<InnovationFull | 
   return i ? toFull(i) : null;
 }
 export async function createInnovation(user: SessionUser, input: { title: string; shortDescription: string; description: string; categoryId: string; problem?: string; solution?: string; benefits?: string; implementation?: string; technology?: string; requirements?: string; estimatedCost?: string; impact?: string }) {
-  if (user.role !== "INNOVATOR" || !user.innovatorId) throw new AppError("Hanya INNOVATOR yang dapat membuat inovasi.");
+  if (user.role !== "INNOVATOR" || !user.innovatorId) throw new AppError("Hanya INNOVATOR yang dapat membuat inovasi.", 403);
   const p = await prisma();
   const slugBase = slugify(input.title);
   if (p) {
@@ -363,7 +363,7 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
     const cur = await p.innovation.findUnique({ where: { id }, include: { innovator: true } });
     if (!cur) throw new AppError("Inovasi tidak ditemukan.");
     const owner = cur.innovator?.userId === user.id || user.role === "ADMIN";
-    if (!owner) throw new AppError("Tidak berhak mengubah inovasi ini.");
+    if (!owner) throw new AppError("Tidak berhak mengubah inovasi ini.", 403);
     if (touchesContent && user.role !== "ADMIN" && !EDITABLE_STATUSES.has(cur.status) && newStatus !== "DRAFT") {
       throw new AppError("Inovasi hanya dapat diubah saat berstatus Draf atau Revisi.");
     }
@@ -373,7 +373,7 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
       if (!category) throw new AppError("Kategori tidak ditemukan.");
     }
     if (newStatus && !canTransitionInnovation(cur.status, newStatus)) throw new AppError(`Transisi ${cur.status} → ${newStatus} tidak diizinkan.`);
-    if (newStatus && user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
+    if (newStatus && user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.", 403);
     const data: Record<string, unknown> = { ...input };
     if (newStatus) {
       data.status = newStatus;
@@ -391,7 +391,7 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
   const i = mem.innovations.find((x) => x.id === id);
   if (!i) throw new AppError("Inovasi tidak ditemukan.");
   const innovator = mem.innovators.find((n) => n.id === i.innovatorId);
-  if (innovator?.userId !== user.id && user.role !== "ADMIN") throw new AppError("Tidak berhak mengubah inovasi ini.");
+  if (innovator?.userId !== user.id && user.role !== "ADMIN") throw new AppError("Tidak berhak mengubah inovasi ini.", 403);
   if (touchesContent && user.role !== "ADMIN" && !EDITABLE_STATUSES.has(i.status) && newStatus !== "DRAFT") {
     throw new AppError("Inovasi hanya dapat diubah saat berstatus Draf atau Revisi.");
   }
@@ -399,7 +399,7 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
   if (newStatus) {
     const expected = i.status;
     if (!canTransitionInnovation(expected, newStatus)) throw new AppError(`Transisi ${expected} → ${newStatus} tidak diizinkan.`);
-    if (user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
+    if (user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.", 403);
     const fresh = mem.innovations.find((x) => x.id === id);
     if (!fresh || fresh.status !== expected) throw new AppError("Status inovasi sudah berubah. Muat ulang halaman.", 409);
     fresh.status = newStatus as Mem["innovations"][number]["status"];
@@ -552,7 +552,7 @@ export async function listAssessments(villageId?: string, limit = 10): Promise<A
 
 // ---------- claims ----------
 export async function createClaim(user: SessionUser, innovationId: string, message: string) {
-  if (user.role !== "VILLAGE" || !user.villageId) throw new AppError("Hanya akun DESA yang dapat mengajukan adopsi.");
+  if (user.role !== "VILLAGE" || !user.villageId) throw new AppError("Hanya akun DESA yang dapat mengajukan adopsi.", 403);
   const p = await prisma();
   if (p) {
     if (!isObjectId(innovationId)) throw new AppError("Inovasi tidak ditemukan.");
@@ -640,7 +640,7 @@ export async function listClaimsForUser(user: SessionUser, filter: { status?: st
   return user.role === "INNOVATOR" ? items.map((c) => ({ ...c, notes: undefined })) : items;
 }
 export async function moderateClaim(user: SessionUser, id: string, action: "REVIEWING" | "APPROVED" | "REJECTED", notes?: string) {
-  if (user.role !== "ADMIN") throw new AppError("Hanya ADMIN yang dapat memoderasi pengajuan.");
+  if (user.role !== "ADMIN") throw new AppError("Hanya ADMIN yang dapat memoderasi pengajuan.", 403);
   const p = await prisma();
   if (p) {
     const cur = await p.claim.findUnique({ where: { id }, include: { village: true, innovation: true } });

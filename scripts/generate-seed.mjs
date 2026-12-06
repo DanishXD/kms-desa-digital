@@ -2,7 +2,7 @@
 // Jalankan: node scripts/generate-seed.mjs
 // Output: src/data/seed-extra.ts. Deterministik, aman dijalankan ulang.
 // Semua nama, email, dan lokasi bersifat fiktif.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -319,7 +319,23 @@ emit('EXTRA_VILLAGES', 'SeedVillage', villages);
 emit('EXTRA_INNOVATIONS', 'SeedInnovation', innovations);
 emit('EXTRA_CLAIMS', 'SeedClaim', claims);
 
-writeFileSync(out, lines.join('\n'), 'utf8');
-console.log(`Generated ${out}`);
-console.log(`users=${users.length} innovators=${innovators.length} villages=${villages.length} innovations=${innovations.length} claims=${claims.length}`);
-console.log(`published extra=${innovations.filter((i) => i.status === 'PUBLISHED').length}`);
+const content = lines.join('\n');
+if (process.argv.includes('--check')) {
+  // Mode CI: gagal bila file di repo tidak sama dengan hasil generator.
+  let current = '';
+  try {
+    current = readFileSync(out, 'utf8');
+  } catch {
+    current = '';
+  }
+  if (current.replace(/\r\n/g, '\n') !== content) {
+    console.error('src/data/seed-extra.ts tidak sinkron dengan scripts/generate-seed.mjs. Jalankan: node scripts/generate-seed.mjs');
+    process.exit(1);
+  }
+  console.log('seed-extra.ts sinkron dengan generator.');
+} else {
+  writeFileSync(out, content, 'utf8');
+  console.log(`Generated ${out}`);
+  console.log(`users=${users.length} innovators=${innovators.length} villages=${villages.length} innovations=${innovations.length} claims=${claims.length}`);
+  console.log(`published extra=${innovations.filter((i) => i.status === 'PUBLISHED').length}`);
+}

@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const authMock = vi.fn();
+vi.mock("@/auth", () => ({ auth: () => authMock() }));
+
+import { PATCH, POST } from "./route";
+import { resetMemoryForTests } from "@/server/store";
+
+const village = { user: { id: "u_seed_5", email: "desa@sembalun.id", name: "Perangkat Desa Sembalun", role: "VILLAGE", villageId: "v_seed_1" } };
+
+const jsonRequest = (url: string, method: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(url, { method, headers: { "content-type": "application/json", host: "kms.example", ...headers }, body: JSON.stringify(body) });
+
+beforeEach(() => {
+  resetMemoryForTests();
+  authMock.mockReset();
+});
+
+describe("POST /api/claims", () => {
+  it("menolak request tanpa sesi", async () => {
+    authMock.mockResolvedValue(null);
+    const res = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "Kami ingin mencoba irigasi di sawah desa." }));
+    expect(res.status).toBe(401);
+  });
+
+  it("menolak Origin lintas situs", async () => {
+    authMock.mockResolvedValue(village);
+    const res = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "Kami ingin mencoba irigasi di sawah desa." }, { origin: "https://evil.example" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("menerima klaim valid dari akun desa", async () => {
+    authMock.mockResolvedValue(village);
+    const res = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "Kami ingin mencoba irigasi di sawah desa." }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true });
+  });
+
+  it("menolak body yang tidak valid", async () => {
+    authMock.mockResolvedValue(village);
+    const res = await POST(jsonRequest("https://kms.example/api/claims", "POST", { innovationId: "i_seed_0", message: "pendek" }));
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("PATCH /api/claims", () => {
+  it("menolak aksi di luar enum", async () => {
+    authMock.mockResolvedValue({ user: { id: "u_seed_0", role: "ADMIN" } });
+    const res = await PATCH(jsonRequest("https://kms.example/api/claims", "PATCH", { id: "cl_x", action: "HACKED" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("mengembalikan 403 saat non-admin memoderasi", async () => {
+    authMock.mockResolvedValue(village);
+    const res = await PATCH(jsonRequest("https://kms.example/api/claims", "PATCH", { id: "cl_tidak_ada", action: "APPROVED" }));
+    expect(res.status).toBe(403);
+  });
+});

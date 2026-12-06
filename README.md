@@ -56,11 +56,12 @@ Reset data: `SEED_CONFIRM=yes npm run db:reset`.
 ## Test & quality
 
 ```bash
-npm test        # vitest (71 unit test)
-npm run lint    # eslint src prisma
+npm test              # vitest (unit + route integration)
+npm run lint          # eslint src prisma
+npm run check:contrast # kontras WCAG token warna
 npx tsc --noEmit
 npm run build
-npm run smoke   # smoke test terhadap URL produksi
+npm run smoke         # smoke test terhadap URL produksi
 ```
 
 ## Akun demo (seed)

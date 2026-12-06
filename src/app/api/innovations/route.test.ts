@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const authMock = vi.fn();
+vi.mock("@/auth", () => ({ auth: () => authMock() }));
+
+import { PATCH, POST } from "./route";
+import { getInnovation, resetMemoryForTests } from "@/server/store";
+
+const admin = { user: { id: "u_seed_0", email: "admin@digidesa.id", name: "Admin KMS", role: "ADMIN" } };
+
+const jsonRequest = (method: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request("https://kms.example/api/innovations", { method, headers: { "content-type": "application/json", host: "kms.example", ...headers }, body: JSON.stringify(body) });
+
+beforeEach(() => {
+  resetMemoryForTests();
+  authMock.mockReset();
+});
+
+describe("PATCH /api/innovations", () => {
+  it("menolak request tanpa sesi", async () => {
+    authMock.mockResolvedValue(null);
+    const res = await PATCH(jsonRequest("PATCH", { id: "i_seed_10", status: "APPROVED" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("menolak Origin lintas situs", async () => {
+    authMock.mockResolvedValue(admin);
+    const res = await PATCH(jsonRequest("PATCH", { id: "i_seed_10", status: "APPROVED" }, { origin: "https://evil.example" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("menolak status di luar enum", async () => {
+    authMock.mockResolvedValue(admin);
+    const res = await PATCH(jsonRequest("PATCH", { id: "i_seed_10", status: "HACKED" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("admin dapat memindahkan inovasi UNDER_REVIEW ke APPROVED", async () => {
+    authMock.mockResolvedValue(admin);
+    const res = await PATCH(jsonRequest("PATCH", { id: "i_seed_10", status: "APPROVED" }));
+    expect(res.status).toBe(200);
+    expect((await getInnovation("i_seed_10"))?.status).toBe("APPROVED");
+  });
+
+  it("menolak patch konten tanpa kategori yang valid", async () => {
+    authMock.mockResolvedValue(admin);
+    const res = await PATCH(jsonRequest("PATCH", { id: "i_seed_0", categoryId: "c_tidak_ada" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Kategori tidak ditemukan.");
+  });
+});
+
+describe("POST /api/innovations", () => {
+  it("menolak non-innovator", async () => {
+    authMock.mockResolvedValue(admin);
+    const res = await POST(jsonRequest("POST", { title: "Inovasi Uji", shortDescription: "Deskripsi singkat uji.", description: "Deskripsi lengkap yang cukup panjang untuk validasi.", categoryId: "c_tidak_ada" }));
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/INNOVATOR/);
+  });
+});
