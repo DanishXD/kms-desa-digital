@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AppError, isInconsistentQueryResult, isPrismaError, publicError } from "./errors";
+import { AppError, isInconsistentQueryResult, isPrismaError, logError, publicError } from "./errors";
 
 describe("isPrismaError", () => {
   it("mengenali kode P2002", () => {
@@ -24,6 +24,21 @@ describe("publicError", () => {
   it("menyamarkan error internal dan mencatatnya", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(publicError(new Error("query gagal: password=rahasia"))).toEqual({ message: "Terjadi kesalahan. Coba lagi.", status: 500 });
+    const logged = spy.mock.calls.flat().join(" ");
+    expect(logged).not.toContain("rahasia");
+    spy.mockRestore();
+  });
+});
+
+describe("logError", () => {
+  it("mencatat kode/nama error tanpa pesan sensitif", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    logError("notify", Object.assign(new Error("email=warga@desa.id"), { code: "P2002" }));
+    expect(spy).toHaveBeenCalledWith("[notify] P2002");
+    spy.mockClear();
+    logError("audit", new Error("query gagal"));
+    expect(spy).toHaveBeenCalledWith("[audit] Error");
+    expect(spy.mock.calls.flat().join(" ")).not.toContain("query gagal");
     spy.mockRestore();
   });
 });

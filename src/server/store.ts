@@ -4,7 +4,8 @@
 import bcrypt from "bcryptjs";
 import { ASSESSMENT_QUESTIONS, CATEGORIES, CLAIMS, INNOVATIONS, INNOVATORS, USERS, VILLAGES } from "@/data/seed-data";
 import { claimFilterFor } from "@/lib/access";
-import { AppError, isInconsistentQueryResult, isPrismaError } from "@/lib/errors";
+import { duplicateClaimToRemove } from "@/lib/claims";
+import { AppError, isInconsistentQueryResult, isPrismaError, logError } from "@/lib/errors";
 import { canTransitionClaim, canTransitionInnovation } from "@/lib/scoring";
 import { isObjectId, slugify } from "@/lib/utils";
 
@@ -105,7 +106,7 @@ async function notify(userId: string | undefined, type: string, title: string, b
     }
     mem.notifications.unshift({ id: uid("nt"), userId, type, title, body, read: false, createdAt: now() });
   } catch (e) {
-    console.error("[notify] gagal mengirim notifikasi:", e instanceof Error ? e.message : e);
+    logError("notify", e);
   }
 }
 async function audit(actorId: string | undefined, action: string, entity: string, entityId?: string) {
@@ -117,7 +118,7 @@ async function audit(actorId: string | undefined, action: string, entity: string
     }
     mem.audit.unshift({ id: uid("au"), actorId, action, entity, entityId, createdAt: now() });
   } catch (e) {
-    console.error("[audit] gagal menulis audit log:", e instanceof Error ? e.message : e);
+    logError("audit", e);
   }
 }
 
@@ -258,7 +259,7 @@ export async function listInnovations(query: InnovationQuery = {}) {
     } catch (e) {
       // Indeks relasi rusak (data yatim) tidak boleh menjatuhkan katalog.
       if (!isInconsistentQueryResult(e)) throw e;
-      console.error("[innovations] relasi yatim terdeteksi saat membaca katalog:", e instanceof Error ? e.message : e);
+      logError("innovations:orphan", e);
       return { items: [], total: 0, page, perPage, totalPages: 1 };
     }
   }
@@ -285,7 +286,7 @@ export async function getInnovation(slugOrId: string): Promise<InnovationFull | 
       return i ? mapDbInnovation(i) : null;
     } catch (e) {
       if (!isInconsistentQueryResult(e)) throw e;
-      console.error("[innovation] relasi yatim terdeteksi:", e instanceof Error ? e.message : e);
+      logError("innovation:orphan", e);
       return null;
     }
   }
@@ -332,8 +333,15 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
     if (newStatus && !canTransitionInnovation(cur.status, newStatus)) throw new AppError(`Transisi ${cur.status} → ${newStatus} tidak diizinkan.`);
     if (newStatus && user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
     const data: Record<string, unknown> = { ...input };
-    if (newStatus) { data.status = newStatus; if (newStatus === "PUBLISHED") data.publishedAt = new Date(); }
-    await p.innovation.update({ where: { id }, data });
+    if (newStatus) {
+      data.status = newStatus;
+      if (newStatus === "PUBLISHED") data.publishedAt = new Date();
+      // Optimistic lock: hanya berlaku bila status masih sama dengan yang dibaca.
+      const changed = await p.innovation.updateMany({ where: { id, status: cur.status }, data });
+      if (changed.count !== 1) throw new AppError("Status inovasi sudah berubah. Muat ulang halaman.", 409);
+    } else {
+      await p.innovation.update({ where: { id }, data });
+    }
     if (newStatus) await notify(cur.innovator?.userId, "innovation_status", `Status inovasi: ${newStatus}`, cur.title);
     await audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
     return;
@@ -347,12 +355,15 @@ export async function updateInnovation(user: SessionUser, id: string, input: Par
   }
   if (input.categoryId && !mem.categories.some((c) => c.id === input.categoryId)) throw new AppError("Kategori tidak ditemukan.");
   if (newStatus) {
-    if (!canTransitionInnovation(i.status, newStatus)) throw new AppError(`Transisi ${i.status} → ${newStatus} tidak diizinkan.`);
+    const expected = i.status;
+    if (!canTransitionInnovation(expected, newStatus)) throw new AppError(`Transisi ${expected} → ${newStatus} tidak diizinkan.`);
     if (user.role !== "ADMIN" && !["SUBMITTED", "DRAFT"].includes(newStatus)) throw new AppError("Hanya ADMIN yang dapat mempublish/meninjau.");
-    i.status = newStatus as Mem["innovations"][number]["status"];
-    if (newStatus === "PUBLISHED") i.publishedAt = now();
+    const fresh = mem.innovations.find((x) => x.id === id);
+    if (!fresh || fresh.status !== expected) throw new AppError("Status inovasi sudah berubah. Muat ulang halaman.", 409);
+    fresh.status = newStatus as Mem["innovations"][number]["status"];
+    if (newStatus === "PUBLISHED") fresh.publishedAt = now();
     const ownerUser = mem.users.find((u) => u.id === innovator?.userId);
-    notify(ownerUser?.id, "innovation_status", `Status inovasi: ${newStatus}`, i.title);
+    await notify(ownerUser?.id, "innovation_status", `Status inovasi: ${newStatus}`, fresh.title);
   }
   Object.assign(i, input, { updatedAt: now() });
   await audit(user.id, newStatus ? `STATUS_${newStatus}` : "UPDATE", "Innovation", id);
@@ -468,6 +479,17 @@ export async function createClaim(user: SessionUser, innovationId: string, messa
     const dup = await p.claim.findFirst({ where: { innovationId, villageId: user.villageId, status: { in: ["PENDING", "REVIEWING"] } } });
     if (dup) throw new AppError("Pengajuan untuk inovasi ini masih aktif.");
     const c = await p.claim.create({ data: { innovationId, villageId: user.villageId, message } });
+    // Dua request bersamaan bisa sama-sama lolos pengecekan di atas. Setelah
+    // create, hitung ulang klaim aktif: yang kalah balapan menghapus dirinya.
+    const active = await p.claim.findMany({
+      where: { innovationId, villageId: user.villageId, status: { in: ["PENDING", "REVIEWING"] } },
+      orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+      select: { id: true },
+    });
+    if (duplicateClaimToRemove(active.map((x) => x.id), c.id)) {
+      await p.claim.delete({ where: { id: c.id } });
+      throw new AppError("Pengajuan untuk inovasi ini masih aktif.", 409);
+    }
     const [village, admins] = await Promise.all([
       p.village.findUnique({ where: { id: user.villageId } }),
       p.user.findMany({ where: { role: "ADMIN" }, select: { id: true } }),
@@ -512,7 +534,7 @@ export async function listClaims(filter: { villageId?: string; status?: string; 
       return rows.map((c) => ({ id: c.id, innovationId: c.innovationId, innovationTitle: c.innovation?.title ?? "Inovasi tidak ditemukan", villageId: c.villageId, villageName: c.village?.name ?? "Desa tidak ditemukan", status: c.status, message: c.message, notes: c.notes ?? undefined, submittedAt: c.submittedAt.toISOString(), reviewedAt: c.reviewedAt?.toISOString() }));
     } catch (e) {
       if (!isInconsistentQueryResult(e)) throw e;
-      console.error("[claims] relasi yatim terdeteksi saat membaca klaim:", e instanceof Error ? e.message : e);
+      logError("claims:orphan", e);
       return [];
     }
   }
@@ -531,44 +553,57 @@ export async function listClaimsForUser(user: SessionUser, filter: { status?: st
   return listClaims({ status: filter.status, villageId: scope.villageId, innovatorId: scope.innovatorId });
 }
 export async function moderateClaim(user: SessionUser, id: string, action: "REVIEWING" | "APPROVED" | "REJECTED", notes?: string) {
-  if (user.role !== "ADMIN") throw new Error("Hanya ADMIN yang dapat memoderasi pengajuan.");
+  if (user.role !== "ADMIN") throw new AppError("Hanya ADMIN yang dapat memoderasi pengajuan.");
   const p = await prisma();
   if (p) {
     const cur = await p.claim.findUnique({ where: { id }, include: { village: true, innovation: true } });
-    if (!cur) throw new Error("Claim tidak ditemukan.");
-    if (!canTransitionClaim(cur.status, action)) throw new Error(`Transisi ${cur.status} → ${action} tidak diizinkan.`);
-    await p.claim.update({ where: { id }, data: { status: action, notes, reviewedById: user.id, reviewedAt: new Date() } });
+    if (!cur) throw new AppError("Claim tidak ditemukan.", 404);
+    if (!canTransitionClaim(cur.status, action)) throw new AppError(`Transisi ${cur.status} → ${action} tidak diizinkan.`);
+    // Bandingkan status lama di WHERE: dua admin yang menekan tombol bersamaan
+    // tidak boleh sama-sama menang.
+    const changed = await p.claim.updateMany({
+      where: { id, status: cur.status },
+      data: { status: action, notes, reviewedById: user.id, reviewedAt: new Date() },
+    });
+    if (changed.count !== 1) throw new AppError("Status pengajuan sudah berubah. Muat ulang halaman.", 409);
     await audit(user.id, `CLAIM_${action}`, "Claim", id);
     await notify(cur.village?.userId ?? undefined, "claim_status", `Pengajuan ${action}`, cur.innovation?.title ?? "Inovasi");
     return;
   }
   const c = mem.claims.find((x) => x.id === id);
-  if (!c) throw new Error("Claim tidak ditemukan.");
-  if (!canTransitionClaim(c.status, action)) throw new Error(`Transisi ${c.status} → ${action} tidak diizinkan.`);
-  c.status = action; c.notes = notes; c.reviewedAt = now();
+  if (!c) throw new AppError("Claim tidak ditemukan.", 404);
+  if (!canTransitionClaim(c.status, action)) throw new AppError(`Transisi ${c.status} → ${action} tidak diizinkan.`);
+  const expected = c.status;
+  const fresh = mem.claims.find((x) => x.id === id);
+  if (!fresh || fresh.status !== expected) throw new AppError("Status pengajuan sudah berubah. Muat ulang halaman.", 409);
+  fresh.status = action; fresh.notes = notes; fresh.reviewedAt = now();
   await audit(user.id, `CLAIM_${action}`, "Claim", id);
-  const village = mem.villages.find((v) => v.id === c.villageId);
+  const village = mem.villages.find((v) => v.id === fresh.villageId);
   const reqUser = mem.users.find((u) => u.id === village?.userId);
-  await notify(reqUser?.id, "claim_status", `Pengajuan ${action}`, c.innovationTitle);
+  await notify(reqUser?.id, "claim_status", `Pengajuan ${action}`, fresh.innovationTitle);
 }
 export async function cancelClaim(user: SessionUser, id: string) {
   const p = await prisma();
   if (p) {
     const cur = await p.claim.findUnique({ where: { id }, include: { village: true } });
-    if (!cur) throw new Error("Claim tidak ditemukan.");
-    if (user.role !== "ADMIN" && cur.village?.userId !== user.id) throw new AppError("Tidak berhak membatalkan.");
-    if (!canTransitionClaim(cur.status, "CANCELLED")) throw new Error(`Transisi ${cur.status} → CANCELLED tidak diizinkan.`);
-    await p.claim.update({ where: { id }, data: { status: "CANCELLED", reviewedAt: new Date() } });
+    if (!cur) throw new AppError("Claim tidak ditemukan.", 404);
+    if (user.role !== "ADMIN" && cur.village?.userId !== user.id) throw new AppError("Tidak berhak membatalkan.", 403);
+    if (!canTransitionClaim(cur.status, "CANCELLED")) throw new AppError(`Transisi ${cur.status} → CANCELLED tidak diizinkan.`);
+    const changed = await p.claim.updateMany({ where: { id, status: cur.status }, data: { status: "CANCELLED", reviewedAt: new Date() } });
+    if (changed.count !== 1) throw new AppError("Status pengajuan sudah berubah. Muat ulang halaman.", 409);
     await audit(user.id, "CLAIM_CANCELLED", "Claim", id);
     return;
   }
   const c = mem.claims.find((x) => x.id === id);
-  if (!c) throw new Error("Claim tidak ditemukan.");
+  if (!c) throw new AppError("Claim tidak ditemukan.", 404);
   const village = mem.villages.find((v) => v.id === c.villageId);
-  if (user.role !== "ADMIN" && village?.userId !== user.id) throw new Error("Tidak berhak membatalkan.");
-  if (!canTransitionClaim(c.status, "CANCELLED")) throw new Error(`Transisi ${c.status} → CANCELLED tidak diizinkan.`);
-  c.status = "CANCELLED";
-  c.reviewedAt = now();
+  if (user.role !== "ADMIN" && village?.userId !== user.id) throw new AppError("Tidak berhak membatalkan.", 403);
+  if (!canTransitionClaim(c.status, "CANCELLED")) throw new AppError(`Transisi ${c.status} → CANCELLED tidak diizinkan.`);
+  const expected = c.status;
+  const fresh = mem.claims.find((x) => x.id === id);
+  if (!fresh || fresh.status !== expected) throw new AppError("Status pengajuan sudah berubah. Muat ulang halaman.", 409);
+  fresh.status = "CANCELLED";
+  fresh.reviewedAt = now();
   await audit(user.id, "CLAIM_CANCELLED", "Claim", id);
 }
 

@@ -12,6 +12,22 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * Label error yang aman untuk log: kode Prisma atau nama kelas error saja.
+ * Pesan error bisa memuat email/query, jadi jangan pernah dicetak mentah.
+ */
+export function errorLabel(error: unknown): string {
+  if (error && typeof error === "object") {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code) return code;
+  }
+  return error instanceof Error ? error.name : "UnknownError";
+}
+
+export function logError(scope: string, error: unknown): void {
+  console.error(`[${scope}] ${errorLabel(error)}`);
+}
+
 export interface PublicError {
   message: string;
   status: number;
@@ -34,7 +50,7 @@ export function isInconsistentQueryResult(error: unknown): boolean {
 /** Ubah error apa pun menjadi respons publik yang aman. */
 export function publicError(error: unknown): PublicError {
   if (error instanceof AppError) return { message: error.message, status: error.status };
-  // Jangan kirim stack/query ke klien; catat di log server tanpa data sensitif.
-  console.error("[api] unhandled error:", error instanceof Error ? error.message : error);
+  // Jangan kirim stack/query ke klien; log hanya kode/nama error.
+  logError("api", error);
   return { message: "Terjadi kesalahan. Coba lagi.", status: 500 };
 }
