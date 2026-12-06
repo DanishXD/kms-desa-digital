@@ -41,14 +41,24 @@ export function SubmitBar({ id, status }: { id: string; status: string }) {
 
 export function DeleteClaimButton({ id }: { id: string }) {
   const router = useRouter();
+  const [error, setError] = useState("");
   return (
-    <button className={btnGhost + " text-red-600"}
-      onClick={async () => {
-        if (!confirm("Batalkan pengajuan adopsi ini?")) return;
-        await fetch("/api/claims", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action: "CANCELLED" }) });
-        router.refresh();
-      }}>
-      Batalkan
-    </button>
+    <span className="inline-flex flex-col items-end gap-1">
+      <button type="button" className={btnGhost + " text-red-600"} aria-label="Batalkan pengajuan adopsi ini"
+        onClick={async () => {
+          if (!confirm("Batalkan pengajuan adopsi ini?")) return;
+          setError("");
+          const r = await fetch("/api/claims", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action: "CANCELLED" }) });
+          if (!r.ok) {
+            const j = await r.json().catch(() => ({}));
+            setError(j.error ?? "Gagal membatalkan.");
+            return;
+          }
+          router.refresh();
+        }}>
+        Batalkan
+      </button>
+      {error && <span role="alert" className="text-xs text-red-600">{error}</span>}
+    </span>
   );
 }

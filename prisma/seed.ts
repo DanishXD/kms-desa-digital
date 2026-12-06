@@ -1,11 +1,18 @@
-// Seed MongoDB dari src/data/seed-data.ts.  Jalankan:  npx prisma db seed
+// Seed MongoDB dari src/data/seed-data.ts.
+// Jalankan:  SEED_CONFIRM=yes npx prisma db seed   (PowerShell: $env:SEED_CONFIRM="yes"; npx prisma db seed)
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { ASSESSMENT_QUESTIONS, CATEGORIES, CLAIMS, INNOVATIONS, INNOVATORS, USERS, VILLAGES } from "../src/data/seed-data";
+import { SEED_BLOCKED_MESSAGE, seedAllowed } from "../src/lib/seed-confirm";
 
 const prisma = new PrismaClient();
 
 async function main() {
+  if (!seedAllowed()) {
+    console.error(SEED_BLOCKED_MESSAGE);
+    process.exitCode = 1;
+    return;
+  }
   await prisma.assessmentResult.deleteMany().catch(() => null);
   await prisma.notification.deleteMany().catch(() => null);
   await prisma.auditLog.deleteMany().catch(() => null);

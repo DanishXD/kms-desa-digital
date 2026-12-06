@@ -35,7 +35,10 @@ export function InnovationForm({ categories, initial, editId }: {
         e.preventDefault(); setLoading(true); setError("");
         try {
           const method = editId ? "PATCH" : "POST";
-          const r = await fetch("/api/innovations", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(editId ? { id: editId, ...form } : form) });
+          // Kirim hanya field konten yang boleh diubah; `initial` bisa memuat
+          // id/status/relasi dari server dan tidak boleh ikut terkirim balik.
+          const payload = Object.fromEntries([...FIELDS.map(([k]) => k), "categoryId"].map((k) => [k, form[k] ?? ""]));
+          const r = await fetch("/api/innovations", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(editId ? { id: editId, ...payload } : payload) });
           const j = await r.json();
           if (!r.ok) throw new Error(j.error ?? "Gagal menyimpan.");
           router.push("/dashboard");

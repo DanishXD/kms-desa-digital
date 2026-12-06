@@ -24,7 +24,7 @@ export function ClaimBox({ innovationId, loggedIn, role, claimCount }: { innovat
     return <div className="rounded-2xl bg-white p-5 text-sm text-gray-500 ring-1 ring-brand-100">Pengajuan adopsi hanya untuk akun desa. Akun Anda: <b>{role}</b>.</div>;
   }
   if (state === "done") {
-    return <div className="rounded-2xl bg-green-50 p-5 text-sm text-green-800 ring-1 ring-green-200">Pengajuan adopsi berhasil dikirim. Pantau status di <Link href="/dashboard/claims" className="font-bold underline">Dashboard → Pengajuan Saya</Link>.</div>;
+    return <div role="status" className="rounded-2xl bg-green-50 p-5 text-sm text-green-800 ring-1 ring-green-200">Pengajuan adopsi berhasil dikirim. Pantau status di <Link href="/dashboard/claims" className="font-bold underline">Dashboard → Pengajuan Saya</Link>.</div>;
   }
   return (
     <form
@@ -42,9 +42,10 @@ export function ClaimBox({ innovationId, loggedIn, role, claimCount }: { innovat
     >
       <p className="font-bold">Adopsi untuk desamu</p>
       <textarea value={message} onChange={(e) => setMessage(e.target.value)} required minLength={10} rows={4}
+        aria-label="Kebutuhan desa untuk adopsi"
         placeholder="Ceritakan kebutuhan desamu: luas lahan, jumlah warga, target waktu…" className="w-full rounded-xl px-3 py-2 text-sm text-gray-900" />
-      {state === "error" && <p className="text-xs text-red-300">{error}</p>}
-      <button disabled={state === "loading"} className={btnPrimary + " w-full bg-accent-400 text-brand-900 hover:bg-accent-500"}>
+      {state === "error" && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      <button disabled={state === "loading"} aria-busy={state === "loading"} className={btnPrimary + " w-full bg-accent-400 text-brand-900 hover:bg-accent-500"}>
         {state === "loading" ? "Mengirim…" : "Kirim Pengajuan Adopsi"}
       </button>
     </form>

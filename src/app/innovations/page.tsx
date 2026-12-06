@@ -2,6 +2,7 @@ import Link from "next/link";
 import { InnovationCard } from "@/components/cards";
 import { SearchFilter } from "@/components/search-filter";
 import { EmptyState } from "@/components/ui";
+import { parsePositiveInt } from "@/lib/query";
 import { listCategories, listInnovations } from "@/server/store";
 
 export const metadata = { title: "Katalog inovasi" };
@@ -10,7 +11,7 @@ export default async function InnovationsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const categories = await listCategories();
   const { items, total, page, totalPages } = await listInnovations({
-    q: sp.q, category: sp.category, sort: sp.sort, page: Number(sp.page ?? 1), publishedOnly: true,
+    q: sp.q, category: sp.category, sort: sp.sort, page: parsePositiveInt(sp.page, 1), publishedOnly: true,
   });
   const qs = (p: number) => {
     const s = new URLSearchParams();

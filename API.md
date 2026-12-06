@@ -2,6 +2,9 @@
 
 Semua Route Handler tipis — logika di `src/server/store.ts`, validasi Zod di `src/lib/validation.ts`.
 Auth via `auth()` server-side; role TIDAK dipercaya dari client.
+Semua mutasi (POST/PATCH) menolak `Origin` yang host-nya berbeda dari `Host` request (403);
+request tanpa header Origin (server-to-server/curl) tetap diterima. Error non-`AppError`
+disamarkan menjadi "Terjadi kesalahan. Coba lagi." (500) dan hanya kode/nama error yang dicatat.
 
 | Method | Endpoint | Auth | Keterangan |
 |---|---|---|---|
@@ -14,9 +17,9 @@ Auth via `auth()` server-side; role TIDAK dipercaya dari client.
 | GET/POST | `/api/assessment` | publik | POST `{answers[]}` → `{totalScore, level, interpretation, recommendations, saved, assessmentId}`. Disimpan bila akun desa |
 | GET | `/api/session` | publik | `{authenticated, name, role}` untuk sinkronisasi navbar setelah login/logout; `no-store` |
 | GET | `/api/chat` | publik (role dari sesi) | metadata sesi chatbot: `{role, label, claimScope, userId, retrieval}` |
-| POST | `/api/chat` | publik (role dari sesi) | `{message, history?}` → jawaban RAG + sumber + status. Rate limit 30/menit/IP |
+| POST | `/api/chat` | publik (role dari sesi) | `{message, history?}` → jawaban RAG + sumber + status. Rate limit 30/menit/IP; body maksimal 20 KB |
 | GET/PATCH | `/api/notifications` | login | daftar (20 terbaru) + unread; PATCH tandai semua dibaca |
-| GET | `/api/health` | publik | `{ok, mode}`. Cron harian |
+| GET | `/api/health` | publik | `{ok:true}`; tidak membocorkan mode/driver database |
 | GET | `/api/admin/analytics` | ADMIN | `{stats, charts, activity}` |
 
 ### `/api/chat` — chatbot RAG

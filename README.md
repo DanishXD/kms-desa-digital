@@ -50,17 +50,18 @@ npm install
 npm run dev              # http://localhost:3000  (langsung jalan tanpa DB = mode demo)
 ```
 
-Mode persisten: isi `DATABASE_URL` (Atlas), lalu `npm run db:push && npm run db:seed`.
-Reset data: `npm run db:reset`.
+Mode persisten: isi `DATABASE_URL` (Atlas), lalu `npm run db:push && npm run db:seed` dengan `SEED_CONFIRM=yes` (seed menghapus isi database target).
+Reset data: `SEED_CONFIRM=yes npm run db:reset`.
 
 ## Test & quality
 
 ```bash
-npm test        # vitest (71 unit test)
-npm run lint    # eslint src prisma
+npm test              # vitest (unit + route integration)
+npm run lint          # eslint src prisma
+npm run check:contrast # kontras WCAG token warna
 npx tsc --noEmit
 npm run build
-npm run smoke   # smoke test terhadap URL produksi
+npm run smoke         # smoke test terhadap URL produksi
 ```
 
 ## Akun demo (seed)

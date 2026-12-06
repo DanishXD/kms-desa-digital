@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, EmptyState, SectionTitle, Stat } from "@/components/ui";
 import { auth } from "@/auth";
-import { dashboardStats, listAssessments, listClaims, listInnovations, userNotifications } from "@/server/store";
+import { isKnownRole } from "@/lib/access";
+import { dashboardStats, listAssessments, listClaimsForUser, listInnovations, userNotifications } from "@/server/store";
 import type { SessionUser } from "@/server/store";
 
 export default async function DashboardPage() {
@@ -10,12 +11,16 @@ export default async function DashboardPage() {
   if (!session?.user) redirect("/login?callbackUrl=/dashboard");
   const user = session.user as unknown as SessionUser;
   if (user.role === "ADMIN") redirect("/admin");
+  if (!isKnownRole(user.role)) redirect("/login?callbackUrl=/dashboard");
 
   const stats = await dashboardStats();
   const notes = await userNotifications(user.id);
 
   if (user.role === "INNOVATOR") {
-    const mine = await listInnovations({ mine: user.innovatorId, perPage: 24 });
+    // Tanpa innovatorId jangan pernah jatuh ke "semua inovasi".
+    const mine = user.innovatorId
+      ? await listInnovations({ mine: user.innovatorId, perPage: 24 })
+      : { items: [], total: 0 };
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -85,8 +90,8 @@ export default async function DashboardPage() {
   }
 
   // VILLAGE
-  const claims = await listClaims({ villageId: user.villageId });
-  const assessments = await listAssessments(user.villageId, 5);
+  const claims = await listClaimsForUser(user);
+  const assessments = user.villageId ? await listAssessments(user.villageId, 5) : [];
   return (
     <div className="space-y-6">
       <div><h1 className="text-2xl font-extrabold text-brand-900">Dashboard Desa</h1><p className="text-sm text-gray-500">Halo, {user.name} 👋</p></div>

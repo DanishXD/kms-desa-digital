@@ -116,6 +116,11 @@ model Innovation {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   publishedAt      DateTime?
+
+  // Katalog publik & moderasi memfilter status; dashboard memfilter innovator.
+  @@index([status, createdAt])
+  @@index([categoryId])
+  @@index([innovatorId])
 }
 
 model Claim {
@@ -131,6 +136,11 @@ model Claim {
   reviewedBy  User?       @relation("ReviewerClaims", fields: [reviewedById], references: [id], onDelete: SetNull)
   submittedAt DateTime    @default(now())
   reviewedAt  DateTime?
+
+  // Filter dashboard/admin: klaim per desa, per inovasi, per status.
+  @@index([villageId, status])
+  @@index([innovationId])
+  @@index([status, submittedAt])
 }
 
 model AssessmentQuestion {
@@ -150,6 +160,8 @@ model AssessmentResult {
   level      String
   recommendations Json?
   createdAt  DateTime @default(now())
+
+  @@index([villageId, createdAt])
 }
 
 model Notification {
@@ -160,6 +172,9 @@ model Notification {
   body      String?
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
 }
 
 model AuditLog {
@@ -171,4 +186,7 @@ model AuditLog {
   entityId  String?
   detail    String?
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
 }

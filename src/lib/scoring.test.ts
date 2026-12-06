@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { calculateScore, canTransitionClaim, canTransitionInnovation } from "./scoring";
+import { answersCoverAllQuestions, calculateScore, canTransitionClaim, canTransitionInnovation } from "./scoring";
+
+describe("answersCoverAllQuestions", () => {
+  const questions = [{ id: "q1" }, { id: "q2" }, { id: "q3" }];
+
+  it("menerima jawaban lengkap", () => {
+    expect(answersCoverAllQuestions([{ questionId: "q1" }, { questionId: "q2" }, { questionId: "q3" }], questions)).toBe(true);
+  });
+
+  it("menolak jawaban sebagian atau pertanyaan asing", () => {
+    expect(answersCoverAllQuestions([{ questionId: "q1" }, { questionId: "q2" }], questions)).toBe(false);
+    expect(answersCoverAllQuestions([{ questionId: "q1" }, { questionId: "q2" }, { questionId: "q_x" }], questions)).toBe(false);
+  });
+
+  it("menolak bila daftar pertanyaan kosong", () => {
+    expect(answersCoverAllQuestions([{ questionId: "q1" }], [])).toBe(false);
+  });
+});
 
 describe("calculateScore", () => {
   const qs = [

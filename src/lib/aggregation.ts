@@ -66,6 +66,8 @@ export function aggregateAnswer(
   const msg = String(query ?? "").trim();
   if (!msg) return null;
   const published = data.innovations.filter((i) => i.status === "PUBLISHED");
+  // Non-ADMIN tidak boleh melihat jumlah draf/belum tayang lewat metadata.
+  const visibleInnovations = role === "ADMIN" ? data.innovations : published;
   const emptySources: RagSource[] = [];
   const base = (reply: string, sources: RagSource[] = emptySources): RagResult => ({
     reply,
@@ -78,9 +80,9 @@ export function aggregateAnswer(
       mode: "deterministic-aggregate",
       threshold: 0,
       topK: 0,
-      scanned: data.innovations.length + data.villages.length + data.innovators.length + data.claims.length,
+      scanned: visibleInnovations.length + data.villages.length + data.innovators.length + data.claims.length,
       byCollection: {
-        innovations: data.innovations.length,
+        innovations: visibleInnovations.length,
         villages: data.villages.length,
         innovators: data.innovators.length,
         claims: data.claims.length,
@@ -91,7 +93,7 @@ export function aggregateAnswer(
 
   if (ID.totalInnovations.test(msg)) {
     return base(
-      `Saat ini ada ${published.length} inovasi yang tayang di katalog KMS${data.innovations.length > published.length ? ` (dari ${data.innovations.length} entri termasuk yang belum tayang)` : ""}. Angka ini dihitung langsung dari katalog saat permintaan, bukan dari LLM.`,
+      `Saat ini ada ${published.length} inovasi yang tayang di katalog KMS${role === "ADMIN" && data.innovations.length > published.length ? ` (dari ${data.innovations.length} entri termasuk yang belum tayang)` : ""}. Angka ini dihitung langsung dari katalog saat permintaan, bukan dari LLM.`,
       [source("Katalog inovasi", "/innovations", "Daftar inovasi yang tayang.")],
     );
   }

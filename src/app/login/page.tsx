@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Field, btnPrimary, inputCls } from "@/components/ui";
+import { safeCallback } from "@/lib/auth-policy";
 
 function LoginInner() {
   const router = useRouter();
@@ -12,7 +13,7 @@ function LoginInner() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const callbackUrl = sp.get("callbackUrl") ?? "/dashboard";
+  const callbackUrl = safeCallback(sp.get("callbackUrl"));
 
   return (
     <form

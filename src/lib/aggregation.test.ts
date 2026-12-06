@@ -23,6 +23,15 @@ describe("aggregateAnswer", () => {
     expect(r?.retrieval.mode).toBe("deterministic-aggregate");
   });
 
+  it("non-ADMIN tidak melihat jumlah entri belum tayang", () => {
+    const pub = aggregateAnswer("berapa inovasi yang tayang?", data, "PUBLIC");
+    expect(pub?.reply).not.toContain("termasuk yang belum tayang");
+    expect(pub?.retrieval.byCollection?.innovations).toBe(2);
+    const admin = aggregateAnswer("berapa inovasi yang tayang?", data, "ADMIN");
+    expect(admin?.reply).toContain("termasuk yang belum tayang");
+    expect(admin?.retrieval.byCollection?.innovations).toBe(3);
+  });
+
   it("meranking kategori secara deterministik", () => {
     const r = aggregateAnswer("ranking kategori terbanyak", data, "KEMENTERIAN");
     expect(r?.reply).toContain("Smart Farming 1");

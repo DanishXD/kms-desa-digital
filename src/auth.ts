@@ -1,25 +1,26 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import { isAllowedAuthProvider, SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS, sessionPatch, shouldRefreshSessionUser } from "@/lib/auth-policy";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { verifyCredentials } from "@/server/store";
+import { findUserById, verifyCredentials } from "@/server/store";
 
 const LOGIN_LIMIT = 20;
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS, updateAge: SESSION_UPDATE_AGE_SECONDS },
   providers: [
     Credentials({
       name: "Email",
       credentials: { email: { label: "Email", type: "email" }, password: { label: "Kata sandi", type: "password" } },
       async authorize(creds, request) {
-        const email = String(creds?.email ?? "");
+        const email = String(creds?.email ?? "").trim().toLowerCase();
         const password = String(creds?.password ?? "");
         if (!email || !password) return null;
         const ip = request instanceof Request ? clientIp(request) : "unknown";
-        const limit = rateLimit(`login:${ip}:${email.toLowerCase()}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
+        const limit = rateLimit(`login:${ip}:${email}`, LOGIN_LIMIT, LOGIN_WINDOW_MS);
         if (!limit.ok) return null;
         const user = await verifyCredentials(email, password);
         if (!user) return null;
@@ -31,10 +32,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       : []),
   ],
   callbacks: {
+    async signIn({ account }) {
+      // Tolak provider tanpa pemetaan User lokal (mis. Google).
+      return isAllowedAuthProvider(account?.provider);
+    },
     async jwt({ token, user }) {
       if (user) {
         const u = user as unknown as { role?: string; innovatorId?: string; villageId?: string };
         token.role = u.role; token.innovatorId = u.innovatorId; token.villageId = u.villageId;
+        token.checkedAt = Date.now();
+        return token;
+      }
+      // Role bisa berubah (mis. dipromosikan/dicabut). Segarkan minimal tiap 5 menit
+      // dan cabut isi token bila akun sudah tidak ada.
+      if (token.sub && shouldRefreshSessionUser(token.checkedAt)) {
+        try {
+          const fresh = await findUserById(token.sub);
+          Object.assign(token, sessionPatch(fresh));
+          token.checkedAt = Date.now();
+        } catch {
+          // DB lambat/error sesaat: JANGAN gugurkan sesi. Token tetap hidup
+          // sampai maxAge dan percobaan refresh diulang pada request berikutnya.
+          token.checkedAt = undefined;
+        }
       }
       return token;
     },
